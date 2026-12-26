@@ -5,15 +5,16 @@ import { ICON_MAP, type ClimateIconName } from '@/lib/iconMap'
 import { ACCEPTED_AUDIO_EXTENSIONS } from '@/lib/constants'
 import { useDiagnosticsStore } from '@/store/diagnosticsStore'
 import { useAudioStore } from '@/store/audioStore'
-import { useCampaignStore } from '@/store/campaignStore'
 import { AmbientEngine } from '@/audio/AmbientEngine'
 import { climateAudioIssues } from '@/lib/climateAudioIssues'
 import type { Climate } from '@/lib/types'
 import type { FadeAnimation } from '@/store/audioStore'
 
 interface ClimateCardProps {
-  campaignId: string
   climate: Climate
+  /** This climate is the loaded one, whether it is playing or stopped. */
+  isCurrent: boolean
+  /** This climate is loaded and playing. */
   isActive: boolean
   isSelected: boolean
   fadeAnimation?: FadeAnimation
@@ -27,6 +28,9 @@ interface ClimateCardProps {
   onReorderDragEnter: (climateId: string) => void
   onReorderDrop: (climateId: string) => void
   onReorderDragEnd: () => void
+  cardRef: React.Ref<HTMLButtonElement>
+  onMoveEarlier: () => void
+  onMoveLater: () => void
 }
 
 function hasAudioFiles(dt: DataTransfer): boolean {
@@ -47,8 +51,8 @@ function hasAudioFiles(dt: DataTransfer): boolean {
 }
 
 export function ClimateCard({
-  campaignId,
   climate,
+  isCurrent,
   isActive,
   isSelected,
   fadeAnimation,
@@ -62,24 +66,21 @@ export function ClimateCard({
   onReorderDragEnter,
   onReorderDrop,
   onReorderDragEnd,
+  cardRef,
+  onMoveEarlier,
+  onMoveLater,
 }: ClimateCardProps): React.JSX.Element {
   const Icon = ICON_MAP[climate.icon as ClimateIconName]
   const showGlow = isActive || fadeAnimation?.direction === 'out'
   const unplayable = useDiagnosticsStore((s) => s.unplayable)
   const [isDragOver, setIsDragOver] = useState(false)
   const [ambientExpanded, setAmbientExpanded] = useState(false)
-  const updateAmbientLayer = useCampaignStore((s) => s.updateAmbientLayer)
   const ambientRuntime = useAudioStore((s) => s.ambientRuntime)
   const ambientLayerCount = (climate.ambientLayers ?? []).length
   const ambientLayers = [...(climate.ambientLayers ?? [])].sort((a, b) => a.order - b.order)
   const issues = climateAudioIssues(climate, unplayable)
   // A climate can be ambience only — wind and birds with no score.
   const canPlay = climate.tracks.length > 0 || ambientLayerCount > 0
-
-  function handleAmbientToggle(layerId: string, enabled: boolean): void {
-    updateAmbientLayer(campaignId, climate.id, layerId, { enabled })
-    if (isActive) AmbientEngine.getInstance().setLayerEnabled(layerId, enabled)
-  }
 
   function handleDragOver(e: React.DragEvent): void {
     e.preventDefault()
@@ -166,9 +167,21 @@ export function ClimateCard({
       onDrop={handleDrop}
     >
       <button
+        ref={cardRef}
         type="button"
         data-no-climate-drag
         className="absolute inset-0 z-0 rounded-md"
+        aria-keyshortcuts="Alt+ArrowLeft Alt+ArrowRight"
+        onKeyDown={(event) => {
+          if (!event.altKey) return
+          if (event.key === 'ArrowLeft' || event.key === 'ArrowUp') {
+            event.preventDefault()
+            onMoveEarlier()
+          } else if (event.key === 'ArrowRight' || event.key === 'ArrowDown') {
+            event.preventDefault()
+            onMoveLater()
+          }
+        }}
         aria-label={`${climate.name}, ${climate.tracks.length} ${climate.tracks.length === 1 ? 'track' : 'tracks'}${isActive ? ', playing' : ''}`}
         onClick={onClick}
       />
@@ -264,9 +277,14 @@ export function ClimateCard({
                 style={{ borderColor: climate.color }}
                 onClick={(event) => event.stopPropagation()}
               >
+                {!isCurrent && (
+                  <p className="px-1.5 py-1 text-[11px] text-text-tertiary">
+                    Play this climate to control its layers.
+                  </p>
+                )}
                 {ambientLayers.map((layer) => {
                   const isTriggered = layer.mode === 'oneshot'
-                  const enabled = isActive
+                  const enabled = isCurrent
                     ? (ambientRuntime[layer.id]?.enabled ?? layer.enabled)
                     : layer.enabled
                   const sounding = ambientRuntime[layer.id]?.sounding ?? false
@@ -303,12 +321,15 @@ export function ClimateCard({
                           type="button"
                           role="switch"
                           data-no-climate-drag
+                          disabled={!isCurrent}
                           aria-checked={enabled}
                           aria-label={`${enabled ? 'Disable' : 'Enable'} ${layer.name}`}
-                          className="flex size-6 shrink-0 items-center justify-center rounded-full hover:bg-surface-1"
+                          className="flex size-6 shrink-0 items-center justify-center rounded-full hover:bg-surface-1 disabled:cursor-not-allowed disabled:opacity-40"
                           onClick={(event) => {
                             event.stopPropagation()
-                            handleAmbientToggle(layer.id, !enabled)
+                            // Session state only: the authored default stays as saved,
+                            // and re-activating the climate restores it.
+                            AmbientEngine.getInstance().setLayerEnabled(layer.id, !enabled)
                           }}
                         >
                           <span

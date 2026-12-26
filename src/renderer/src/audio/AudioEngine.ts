@@ -1150,7 +1150,18 @@ export class AudioEngine {
       this.fadeAmbientOnlyToSilence()
       return
     }
-    if (this.engineState !== 'playing') return
+    if (this.engineState !== 'playing' && this.engineState !== 'crossfading') return
+
+    // Stopping mid-crossfade: the incoming channel becomes the active one, and the
+    // outgoing one fades out from wherever its ramp had got to.
+    let outgoing: Channel | null = null
+    if (this.engineState === 'crossfading' && this.pendingActiveChannelId) {
+      this.crossfadeManager.cancelAll()
+      outgoing = this.getActiveChannel()
+      this.activeChannelId = this.pendingActiveChannelId
+      this.pendingActiveChannelId = null
+      this.getActiveChannel().state = 'active'
+    }
 
     this.ambient.fadeOut(FADE_TO_SILENCE_DURATION)
     this.stopYouTubeAGC()
@@ -1170,6 +1181,15 @@ export class AudioEngine {
       })
     }
 
+    if (outgoing?.volumeController) {
+      this.crossfadeManager.fadeChannel(
+        outgoing.id,
+        outgoing.volumeController,
+        0,
+        FADE_TO_SILENCE_DURATION,
+      )
+    }
+
     const channel = this.getActiveChannel()
     this.crossfadeManager.fadeChannel(
       channel.id,
@@ -1177,6 +1197,7 @@ export class AudioEngine {
       0,
       FADE_TO_SILENCE_DURATION,
       () => {
+        if (outgoing) this.disposeChannel(outgoing)
         channel.player?.pause()
         this.updateStore({ isPlaying: false, isFadingToSilence: false })
         useAudioStore.getState().clearAllFadeAnimations()
