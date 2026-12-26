@@ -14,6 +14,10 @@ export class LocalPlayer implements ITrackPlayer {
 
   constructor(private audioContext: AudioContext) {
     this.audio = new Audio()
+    // `local-audio:` is cross-origin to the renderer's http:// origin. Without a
+    // CORS load, Chromium treats the element as tainted and createMediaElementSource
+    // outputs pure silence: the track advances, no error fires, nothing is heard.
+    this.audio.crossOrigin = 'anonymous'
 
     this.audio.addEventListener('ended', () => {
       if (!this.disposed) this.endedCallback?.()

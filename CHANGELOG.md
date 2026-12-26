@@ -12,6 +12,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Fade music in over the climate's crossfade duration when switching from an
   ambience-only climate; it always took one second, masking the outgoing ambience
 
+### Changed
+
+- Require macOS 13 (Ventura) or later, because Electron dropped macOS 12. A Mac on
+  macOS 12 stays on its installed version instead of updating to one that won't open
+
+### Security
+
+- Update Electron from 39 to 45, `ws`, and the other dependencies with known
+  vulnerabilities
+
 ## [0.10.0] - 2026-10-13
 
 ### Added
