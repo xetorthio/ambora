@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- Fade music in over the climate's crossfade duration when switching from an
+  ambience-only climate; it always took one second, masking the outgoing ambience
+
 ## [0.10.0] - 2026-10-13
 
 ### Added

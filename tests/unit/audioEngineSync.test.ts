@@ -1,4 +1,4 @@
-import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Climate } from '../../src/shared/types'
 
 interface AudioEngineState {
@@ -14,7 +14,9 @@ interface AudioEngineState {
   channelB: unknown
   ensureContext: () => void
   loadAndPlayOnChannel: () => Promise<boolean>
-  ambient: { startClimate: () => void }
+  ambient: { startClimate: (climate: Climate, fadeSec: number) => void }
+  startYouTubeAGC: (channel: unknown) => void
+  crossfadeManager: { cancelAll: () => void }
 }
 
 function climate(trackIds: string[], id = 'climate-1'): Climate {
@@ -159,6 +161,96 @@ describe('AudioEngine climate synchronisation', () => {
 
       expect(internal.climateSnapshots.has('tavern')).toBe(false)
       expect(internal.getClimateSnapshot(forest)).toEqual({ trackIndex: 1, positionSec: 95 })
+    })
+  })
+
+  describe('starting music after an ambient-only climate', () => {
+    const swamp: Climate = { ...climate([], 'swamp'), crossfadeDuration: 8 }
+    const tavern: Climate = { ...climate(['track-x'], 'tavern'), crossfadeDuration: 5 }
+    let rampTo: ReturnType<typeof vi.fn>
+    let startAmbient: ReturnType<typeof vi.fn>
+
+    function channel(id: 'A' | 'B'): unknown {
+      const gain = { cancelScheduledValues: vi.fn(), setValueAtTime: vi.fn() }
+      return {
+        id,
+        state: 'inactive',
+        player: null,
+        volumeController: null,
+        gainNode: { gain, context: { currentTime: 0 } },
+      }
+    }
+
+    beforeEach(() => {
+      vi.useFakeTimers()
+      rampTo = vi.fn()
+      startAmbient = vi.fn()
+      internal.ensureContext = (): void => {}
+      internal.ambient = { startClimate: startAmbient }
+      internal.channelA = channel('A')
+      internal.channelB = channel('B')
+      internal.loadAndPlayOnChannel = async (): Promise<boolean> => {
+        Object.assign(internal.channelA as object, {
+          volumeController: { rampTo, cancelRamp: vi.fn(), setImmediate: vi.fn() },
+        })
+        return true
+      }
+      internal.engineState = 'ambient'
+      internal.isActivationLoading = false
+      internal.currentClimate = swamp
+      useAudioStore.setState({
+        activeClimateId: 'swamp',
+        activeTrackId: null,
+        isPlaying: true,
+        isFadingToSilence: false,
+        volume: 80,
+        fadeAnimations: [],
+      })
+    })
+
+    afterEach(() => {
+      internal.crossfadeManager.cancelAll()
+      vi.useRealTimers()
+    })
+
+    it("fades music, ambient and cards over the incoming climate's crossfade", async () => {
+      await engine.activateClimate(tavern)
+
+      expect(startAmbient).toHaveBeenCalledWith(tavern, 5)
+      expect(rampTo).toHaveBeenCalledWith(0.8, 5)
+      expect(useAudioStore.getState().fadeAnimations).toMatchObject([
+        { climateId: 'swamp', direction: 'out', durationMs: 5000 },
+        { climateId: 'tavern', direction: 'in', durationMs: 5000 },
+      ])
+    })
+
+    it.each(['idle', 'ambient'])('keeps the short fade from silence (%s)', async (state) => {
+      internal.engineState = state
+      useAudioStore.setState({ isPlaying: false })
+
+      await engine.activateClimate(tavern)
+
+      expect(startAmbient).toHaveBeenCalledWith(tavern, 1)
+      expect(rampTo).toHaveBeenCalledWith(0.8, 1)
+      expect(useAudioStore.getState().fadeAnimations).toMatchObject([
+        { climateId: 'tavern', direction: 'in', durationMs: 1000 },
+      ])
+    })
+
+    it('holds the YouTube gain control until the fade-in is done', async () => {
+      const startAGC = vi.spyOn(internal, 'startYouTubeAGC').mockImplementation(() => {})
+      const youtube: Climate = {
+        ...tavern,
+        tracks: [{ id: 'yt', title: 'yt', source: 'youtube', youtubeVideoId: 'x', order: 0 }],
+      }
+
+      await engine.activateClimate(youtube)
+      vi.advanceTimersByTime(4900)
+      expect(startAGC).not.toHaveBeenCalled()
+
+      vi.advanceTimersByTime(200)
+      expect(startAGC).toHaveBeenCalledOnce()
+      startAGC.mockRestore()
     })
   })
 })
