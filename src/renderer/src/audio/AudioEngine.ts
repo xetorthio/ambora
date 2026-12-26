@@ -674,30 +674,43 @@ export class AudioEngine {
         }
 
         const incomingTrackSource = track.source
-        this.crossfadeManager.crossfade(
-          outChannel.id,
-          outChannel.volumeController!,
-          inChannel.id,
-          inChannel.volumeController!,
-          this.getVolume01(),
-          fade,
-          () => {
-            if (this.activationSeq !== mySeq) return
-            this.disposeChannel(outChannel)
-            inChannel.state = 'active'
-            this.activeChannelId = inId
-            this.pendingActiveChannelId = null
-            this.engineState = 'playing'
+        const onFadeComplete = (): void => {
+          if (this.activationSeq !== mySeq) return
+          this.disposeChannel(outChannel)
+          inChannel.state = 'active'
+          this.activeChannelId = inId
+          this.pendingActiveChannelId = null
+          this.engineState = 'playing'
 
-            if (incomingTrackSource === 'youtube') {
-              this.startYouTubeAGC(inChannel)
-            }
-            // Track may have ended during crossfade — advance if so
-            if (inChannel.player?.hasEnded()) {
-              this.handleTrackEnded()
-            }
-          },
-        )
+          if (incomingTrackSource === 'youtube') {
+            this.startYouTubeAGC(inChannel)
+          }
+          // Track may have ended during crossfade — advance if so
+          if (inChannel.player?.hasEnded()) {
+            this.handleTrackEnded()
+          }
+        }
+        // Nothing is audible on the outgoing channel when a climate's first track
+        // failed to load from silence or an ambient-only scene: just fade in.
+        if (outChannel.volumeController) {
+          this.crossfadeManager.crossfade(
+            outChannel.id,
+            outChannel.volumeController,
+            inChannel.id,
+            inChannel.volumeController!,
+            this.getVolume01(),
+            fade,
+            onFadeComplete,
+          )
+        } else {
+          this.crossfadeManager.fadeChannel(
+            inChannel.id,
+            inChannel.volumeController!,
+            this.getVolume01(),
+            fade,
+            onFadeComplete,
+          )
+        }
         return
       }
 
@@ -917,7 +930,7 @@ export class AudioEngine {
         )
       } else {
         // Try next tracks
-        await this.advanceToTrack(startTrackIndex + 1)
+        await this.advanceToTrack(startTrackIndex + 1, fadeInSec)
       }
     } else {
       // Currently playing — crossfade to new climate
