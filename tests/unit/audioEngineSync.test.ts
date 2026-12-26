@@ -14,7 +14,8 @@ interface AudioEngineState {
   channelB: unknown
   ensureContext: () => void
   loadAndPlayOnChannel: () => Promise<boolean>
-  ambient: { startClimate: () => void }
+  pendingActiveChannelId: 'A' | 'B' | null
+  ambient: { startClimate?: () => void; fadeOut?: () => void }
 }
 
 function climate(trackIds: string[], id = 'climate-1'): Climate {
@@ -160,5 +161,56 @@ describe('AudioEngine climate synchronisation', () => {
       expect(internal.climateSnapshots.has('tavern')).toBe(false)
       expect(internal.getClimateSnapshot(forest)).toEqual({ trackIndex: 1, positionSec: 95 })
     })
+  })
+
+  it('stops both channels when stopped during a crossfade', () => {
+    vi.useFakeTimers()
+    try {
+      const forest = climate(['track-a'], 'forest')
+      // eslint-disable-next-line @typescript-eslint/explicit-function-return-type -- mock shape is inferred
+      const channel = (id: 'A' | 'B') => ({
+        id,
+        state: 'active',
+        gainNode: {
+          context: { currentTime: 0 },
+          gain: { cancelScheduledValues: vi.fn(), setValueAtTime: vi.fn() },
+        },
+        player: { getCurrentTime: () => 12, pause: vi.fn(), stop: vi.fn(), dispose: vi.fn() },
+        volumeController: { rampTo: vi.fn(), cancelRamp: vi.fn(), setImmediate: vi.fn() },
+      })
+      const outgoing = channel('A')
+      const incoming = channel('B')
+      const outgoingController = outgoing.volumeController
+      const outgoingPlayer = outgoing.player
+      internal.ambient = { fadeOut: vi.fn() }
+      internal.channelA = outgoing
+      internal.channelB = incoming
+      internal.activeChannelId = 'A'
+      internal.pendingActiveChannelId = 'B'
+      internal.engineState = 'crossfading'
+      internal.currentClimate = forest
+      internal.currentTrackIndex = 0
+      useAudioStore.setState({
+        activeClimateId: 'forest',
+        activeTrackId: 'track-a',
+        isPlaying: true,
+      })
+
+      engine.fadeToSilence()
+
+      expect(outgoingController.rampTo).toHaveBeenCalledWith(0, 3)
+      expect(incoming.volumeController.rampTo).toHaveBeenCalledWith(0, 3)
+      expect(internal.activeChannelId).toBe('B')
+      expect(internal.pendingActiveChannelId).toBeNull()
+
+      vi.advanceTimersByTime(3100)
+
+      expect(outgoingPlayer.dispose).toHaveBeenCalledOnce()
+      expect(incoming.player.pause).toHaveBeenCalledOnce()
+      expect(incoming.player.dispose).not.toHaveBeenCalled()
+      expect(useAudioStore.getState().isPlaying).toBe(false)
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })
