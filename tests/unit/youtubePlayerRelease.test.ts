@@ -113,6 +113,8 @@ describe('releasing YouTube players', () => {
       isPlaying: false,
       isFadingToSilence: false,
       isTrackLoading: false,
+      // Shuffle is on by default and would start forest on a random track.
+      isShuffled: false,
     })
   })
 
