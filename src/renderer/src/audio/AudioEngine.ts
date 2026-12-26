@@ -688,30 +688,43 @@ export class AudioEngine {
         }
 
         const incomingTrackSource = track.source
-        this.crossfadeManager.crossfade(
-          outChannel.id,
-          outChannel.volumeController,
-          inChannel.id,
-          inChannel.volumeController!,
-          this.getVolume01(),
-          fade,
-          () => {
-            if (this.activationSeq !== mySeq) return
-            this.disposeChannel(outChannel)
-            inChannel.state = 'active'
-            this.activeChannelId = inId
-            this.pendingActiveChannelId = null
-            this.engineState = 'playing'
+        const onFadeComplete = (): void => {
+          if (this.activationSeq !== mySeq) return
+          this.disposeChannel(outChannel)
+          inChannel.state = 'active'
+          this.activeChannelId = inId
+          this.pendingActiveChannelId = null
+          this.engineState = 'playing'
 
-            if (incomingTrackSource === 'youtube') {
-              this.startYouTubeAGC(inChannel)
-            }
-            // Track may have ended during crossfade — advance if so
-            if (inChannel.player?.hasEnded()) {
-              this.handleTrackEnded()
-            }
-          },
-        )
+          if (incomingTrackSource === 'youtube') {
+            this.startYouTubeAGC(inChannel)
+          }
+          // Track may have ended during crossfade — advance if so
+          if (inChannel.player?.hasEnded()) {
+            this.handleTrackEnded()
+          }
+        }
+        // Nothing is audible on the outgoing channel when a climate's first track
+        // failed to load from silence or an ambient-only scene: just fade in.
+        if (outChannel.volumeController) {
+          this.crossfadeManager.crossfade(
+            outChannel.id,
+            outChannel.volumeController,
+            inChannel.id,
+            inChannel.volumeController!,
+            this.getVolume01(),
+            fade,
+            onFadeComplete,
+          )
+        } else {
+          this.crossfadeManager.fadeChannel(
+            inChannel.id,
+            inChannel.volumeController!,
+            this.getVolume01(),
+            fade,
+            onFadeComplete,
+          )
+        }
         return
       }
 
@@ -873,12 +886,12 @@ export class AudioEngine {
       if (this.channelB) this.disposeChannel(this.channelB)
       this.activeChannelId = 'A'
 
-      // Coming from an ambient-only scene there is a live ambient stack to swap
-      // out, so use the scene crossfade rather than the short cold-start fade.
-      this.ambient.startClimate(
-        climate,
-        previousState === 'ambient' ? climate.crossfadeDuration : FADE_IN_DURATION,
-      )
+      // Coming from an audible ambient-only scene this is a scene change, so the
+      // ambient and the music both use the crossfade the incoming climate asks
+      // for. From silence there is nothing to blend with: use the short fade.
+      const fromLiveAmbient = previousState === 'ambient' && storeState.isPlaying
+      const fadeInSec = fromLiveAmbient ? climate.crossfadeDuration : FADE_IN_DURATION
+      this.ambient.startClimate(climate, fadeInSec)
 
       const channel = this.getChannel('A')
       const track = sorted[startTrackIndex]
@@ -898,26 +911,38 @@ export class AudioEngine {
         channel.state = 'active'
         this.engineState = 'playing'
 
-        if (track.source === 'youtube') {
-          this.startYouTubeAGC(channel)
-        }
         const store = useAudioStore.getState()
         store.clearAllFadeAnimations()
-        store.startFadeAnimation({
-          climateId: climate.id,
-          direction: 'in',
-          durationMs: FADE_IN_DURATION * 1000,
-          startedAt: Date.now(),
-        })
+        const startedAt = Date.now()
+        const durationMs = fadeInSec * 1000
+        const previousClimateId = storeState.activeClimateId
+        if (fromLiveAmbient && previousClimateId && previousClimateId !== climate.id) {
+          store.startFadeAnimation({
+            climateId: previousClimateId,
+            direction: 'out',
+            durationMs,
+            startedAt,
+          })
+        }
+        store.startFadeAnimation({ climateId: climate.id, direction: 'in', durationMs, startedAt })
         this.crossfadeManager.fadeChannel(
           'A',
           channel.volumeController!,
           this.getVolume01(),
-          FADE_IN_DURATION,
+          fadeInSec,
+          () => {
+            // An advance already loading the next track starts its own AGC.
+            if (this.activationSeq !== mySeq || this.autoAdvancing) return
+            // Only once the fade is done: the AGC sets the volume directly, which
+            // would cancel the ramp and jump straight to full volume.
+            if (track.source === 'youtube') {
+              this.startYouTubeAGC(channel)
+            }
+          },
         )
       } else {
         // Try next tracks
-        await this.advanceToTrack(startTrackIndex + 1)
+        await this.advanceToTrack(startTrackIndex + 1, fadeInSec)
       }
     } else {
       // Currently playing — crossfade to new climate
@@ -973,7 +998,7 @@ export class AudioEngine {
         const incomingTrackSource = track.source
         this.crossfadeManager.crossfade(
           outChannel.id,
-          outChannel.volumeController,
+          outChannel.volumeController!,
           inChannel.id,
           inChannel.volumeController!,
           this.getVolume01(),
@@ -1149,7 +1174,18 @@ export class AudioEngine {
       this.fadeAmbientOnlyToSilence()
       return
     }
-    if (this.engineState !== 'playing') return
+    if (this.engineState !== 'playing' && this.engineState !== 'crossfading') return
+
+    // Stopping mid-crossfade: the incoming channel becomes the active one, and the
+    // outgoing one fades out from wherever its ramp had got to.
+    let outgoing: Channel | null = null
+    if (this.engineState === 'crossfading' && this.pendingActiveChannelId) {
+      this.crossfadeManager.cancelAll()
+      outgoing = this.getActiveChannel()
+      this.activeChannelId = this.pendingActiveChannelId
+      this.pendingActiveChannelId = null
+      this.getActiveChannel().state = 'active'
+    }
 
     this.ambient.fadeOut(FADE_TO_SILENCE_DURATION)
     this.stopYouTubeAGC()
@@ -1169,6 +1205,15 @@ export class AudioEngine {
       })
     }
 
+    if (outgoing?.volumeController) {
+      this.crossfadeManager.fadeChannel(
+        outgoing.id,
+        outgoing.volumeController,
+        0,
+        FADE_TO_SILENCE_DURATION,
+      )
+    }
+
     const channel = this.getActiveChannel()
     this.crossfadeManager.fadeChannel(
       channel.id,
@@ -1176,6 +1221,7 @@ export class AudioEngine {
       0,
       FADE_TO_SILENCE_DURATION,
       () => {
+        if (outgoing) this.disposeChannel(outgoing)
         channel.player?.pause()
         this.updateStore({ isPlaying: false, isFadingToSilence: false })
         useAudioStore.getState().clearAllFadeAnimations()

@@ -29,15 +29,14 @@ export class CrossfadeManager {
 
   crossfade(
     outId: ChannelId,
-    /** Null when nothing is playing on the outgoing channel, e.g. its track failed to load. */
-    outController: VolumeController | null,
+    outController: VolumeController,
     inId: ChannelId,
     inController: VolumeController,
     targetVolume: number,
     durationSec: number,
     onComplete?: () => void,
   ): void {
-    if (outController) this.fadeChannel(outId, outController, 0, durationSec)
+    this.fadeChannel(outId, outController, 0, durationSec)
     this.fadeChannel(inId, inController, targetVolume, durationSec, onComplete)
   }
 
