@@ -13,10 +13,15 @@ const YT_ERROR_MESSAGES: Record<number, string> = {
   153: 'YouTube refused to embed this video in Ambora (player configuration). Try again, or download the audio and add it as a local file.',
 }
 
-// Orphaned YouTube iframes that can't be removed yet because doing so
-// triggers YT IFrame API global cleanup that disrupts other active players.
-// They are removed in bulk when all playback stops (safe point).
+// Every YouTube iframe shares one renderer process, and removing one that has
+// played freezes the others in it: they report "playing" while their position
+// stands still. That includes a paused player waiting to be resumed. So a
+// disposed player's iframe is parked here, and the whole lot is removed as soon
+// as no player is left to disrupt.
 const orphanedContainers: HTMLDivElement[] = []
+
+/** Players that own an iframe and have not been disposed. */
+const livePlayers = new Set<YouTubePlayer>()
 
 /** Serialize `new YT.Player` — concurrent creates hang `onReady` under the shared iframe API. */
 let ytCreateChain: Promise<void> = Promise.resolve()
@@ -30,7 +35,8 @@ function withYtCreateMutex<T>(fn: () => Promise<T>): Promise<T> {
   return run
 }
 
-export function removeOrphanedYouTubeContainers(): void {
+function removeOrphansIfNoneLive(): void {
+  if (livePlayers.size > 0) return
   for (const container of orphanedContainers) {
     container.remove()
   }
@@ -75,6 +81,7 @@ export class YouTubePlayer implements ITrackPlayer {
     this.container.style.pointerEvents = 'none'
     this.container.style.overflow = 'hidden'
     document.body.appendChild(this.container)
+    livePlayers.add(this)
 
     const playerDiv = document.createElement('div')
     this.container.appendChild(playerDiv)
@@ -149,6 +156,8 @@ export class YouTubePlayer implements ITrackPlayer {
       this.container.remove()
       this.container = null
     }
+    livePlayers.delete(this)
+    removeOrphansIfNoneLive()
   }
 
   play(): void {
@@ -219,9 +228,12 @@ export class YouTubePlayer implements ITrackPlayer {
   dispose(): void {
     if (this.disposed) return
     this.disposed = true
-    // Mute so no audio leaks from the orphaned iframe.
+    // Mute so no audio leaks from the orphaned iframe, and pause it: a muted
+    // video keeps streaming and decoding until its end, which for an hours-long
+    // ambience track can outlast the session.
     try {
       this.player?.setVolume(0)
+      this.player?.pauseVideo()
     } catch {
       // Player may already be in a bad state — ignore.
     }
@@ -229,13 +241,13 @@ export class YouTubePlayer implements ITrackPlayer {
     if (!this.loadSucceeded) {
       this.teardownFailedLoad()
     } else if (this.container) {
-      // Do NOT remove a ready iframe now. Removing a YouTube iframe triggers
-      // YT IFrame API global cleanup that disrupts other active players
-      // sharing the same window.YT instance. Instead, park it and let the
-      // AudioEngine remove all orphans at a safe point (when idle).
+      // Do NOT remove a ready iframe while another player is live — see
+      // orphanedContainers.
       this.player = null
       orphanedContainers.push(this.container)
       this.container = null
+      livePlayers.delete(this)
+      removeOrphansIfNoneLive()
     } else {
       this.player = null
     }
