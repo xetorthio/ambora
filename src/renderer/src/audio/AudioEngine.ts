@@ -861,12 +861,12 @@ export class AudioEngine {
       if (this.channelB) this.disposeChannel(this.channelB)
       this.activeChannelId = 'A'
 
-      // Coming from an ambient-only scene there is a live ambient stack to swap
-      // out, so use the scene crossfade rather than the short cold-start fade.
-      this.ambient.startClimate(
-        climate,
-        previousState === 'ambient' ? climate.crossfadeDuration : FADE_IN_DURATION,
-      )
+      // Coming from an audible ambient-only scene this is a scene change, so the
+      // ambient and the music both use the crossfade the incoming climate asks
+      // for. From silence there is nothing to blend with: use the short fade.
+      const fromLiveAmbient = previousState === 'ambient' && storeState.isPlaying
+      const fadeInSec = fromLiveAmbient ? climate.crossfadeDuration : FADE_IN_DURATION
+      this.ambient.startClimate(climate, fadeInSec)
 
       const channel = this.getChannel('A')
       const track = sorted[startTrackIndex]
@@ -886,22 +886,34 @@ export class AudioEngine {
         channel.state = 'active'
         this.engineState = 'playing'
 
-        if (track.source === 'youtube') {
-          this.startYouTubeAGC(channel)
-        }
         const store = useAudioStore.getState()
         store.clearAllFadeAnimations()
-        store.startFadeAnimation({
-          climateId: climate.id,
-          direction: 'in',
-          durationMs: FADE_IN_DURATION * 1000,
-          startedAt: Date.now(),
-        })
+        const startedAt = Date.now()
+        const durationMs = fadeInSec * 1000
+        const previousClimateId = storeState.activeClimateId
+        if (fromLiveAmbient && previousClimateId && previousClimateId !== climate.id) {
+          store.startFadeAnimation({
+            climateId: previousClimateId,
+            direction: 'out',
+            durationMs,
+            startedAt,
+          })
+        }
+        store.startFadeAnimation({ climateId: climate.id, direction: 'in', durationMs, startedAt })
         this.crossfadeManager.fadeChannel(
           'A',
           channel.volumeController!,
           this.getVolume01(),
-          FADE_IN_DURATION,
+          fadeInSec,
+          () => {
+            // An advance already loading the next track starts its own AGC.
+            if (this.activationSeq !== mySeq || this.autoAdvancing) return
+            // Only once the fade is done: the AGC sets the volume directly, which
+            // would cancel the ramp and jump straight to full volume.
+            if (track.source === 'youtube') {
+              this.startYouTubeAGC(channel)
+            }
+          },
         )
       } else {
         // Try next tracks
