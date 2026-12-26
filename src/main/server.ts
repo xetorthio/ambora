@@ -8,6 +8,15 @@ import { app, BrowserWindow } from 'electron'
 import { is } from '@electron-toolkit/utils'
 import type { RemoteClientInfo, RemoteFullState, RemoteStateMessage } from '../shared/types'
 import { parseRemoteCommand } from '../shared/remoteCommand'
+import { REMOTE_KEY_REJECTED } from '../shared/remoteClose'
+import {
+  isAllowedHost,
+  isAllowedOrigin,
+  isRemoteKeyValid,
+  loadRemoteKey,
+  remoteKeyFromRequest,
+  renewRemoteKey,
+} from './remoteAccess'
 
 /**
  * Preferred port. Tried first on every launch so a phone that bookmarked the
@@ -23,6 +32,7 @@ let httpServer: ReturnType<typeof createServer> | null = null
 let wss: WebSocketServer | null = null
 let cachedState: RemoteFullState | null = null
 let mainWindow: BrowserWindow | null = null
+let remoteKey: string | null = null
 
 const clients = new Map<WebSocket, RemoteClientInfo>()
 
@@ -57,6 +67,25 @@ function clientInfo(request: IncomingMessage): RemoteClientInfo {
 
 export function getConnectedClients(): RemoteClientInfo[] {
   return Array.from(clients.values())
+}
+
+function remoteKeyFile(): string {
+  return join(app.getPath('userData'), 'ambora-data', 'remote-key')
+}
+
+/** The key a phone must present; carried by the pairing URL and its QR code. */
+export function getRemoteKey(): string {
+  remoteKey ??= loadRemoteKey(remoteKeyFile())
+  return remoteKey
+}
+
+/** Issue a new key and disconnect every phone that paired with the old one. */
+export function renewKey(): string {
+  remoteKey = renewRemoteKey(remoteKeyFile())
+  for (const client of clients.keys()) {
+    client.close(REMOTE_KEY_REJECTED)
+  }
+  return remoteKey
 }
 
 export function setMainWindow(win: BrowserWindow): void {
@@ -136,6 +165,16 @@ function bind(server: Server, host: string, port: number): Promise<number> {
 /** Resolves with the port the server actually bound to. */
 export async function startServer(): Promise<number> {
   const expressApp = express()
+  expressApp.disable('x-powered-by')
+
+  expressApp.use((request, response, next) => {
+    if (!isAllowedHost(request.headers.host)) {
+      response.sendStatus(403)
+      return
+    }
+    response.setHeader('X-Content-Type-Options', 'nosniff')
+    next()
+  })
 
   // In production, serve the renderer build at /desktop/ so the
   // BrowserWindow can load from http://localhost:<port>/desktop/ and
@@ -154,6 +193,14 @@ export async function startServer(): Promise<number> {
     express.static(remotePath, {
       setHeaders(response) {
         response.setHeader('Cache-Control', 'no-store')
+        // The WebSocket is named explicitly: older Safari versions do not count
+        // ws: as 'self'. The host was validated above.
+        response.setHeader(
+          'Content-Security-Policy',
+          `default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; ` +
+            `connect-src 'self' ws://${response.req.headers.host ?? ''}; ` +
+            `object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`,
+        )
       },
     }),
   )
@@ -169,7 +216,12 @@ export async function startServer(): Promise<number> {
   // attaching it before the bind turns a survivable EADDRINUSE into an uncaught
   // exception: the main process event loop dies, no window is ever created, and
   // nothing is logged. That is the silent no-window launch in #47.
-  const socketServer = new WebSocketServer({ server, maxPayload: WS_MAX_PAYLOAD })
+  const socketServer = new WebSocketServer({
+    server,
+    maxPayload: WS_MAX_PAYLOAD,
+    verifyClient: ({ origin, req }: { origin?: string; req: IncomingMessage }) =>
+      isAllowedHost(req.headers.host) && isAllowedOrigin(origin, req.headers.host),
+  })
   wss = socketServer
 
   // Past the initial bind there is nowhere to return an error to. Log both,
@@ -191,6 +243,20 @@ export async function startServer(): Promise<number> {
   }
 
   socketServer.on('connection', (ws, request) => {
+    // An oversized or malformed frame raises 'error' on this socket. Unhandled,
+    // it becomes an uncaught exception and a modal that freezes the main
+    // process. ws closes the connection by itself, so logging is enough.
+    ws.on('error', (err) => {
+      console.warn('[server] Dropped a remote connection:', err.message)
+    })
+
+    // Closed after the handshake, not refused during it: a browser hides the
+    // reason for a refusal, and the phone has to be able to ask for a new scan.
+    if (!isRemoteKeyValid(remoteKeyFromRequest(request), getRemoteKey())) {
+      ws.close(REMOTE_KEY_REJECTED)
+      return
+    }
+
     clients.set(ws, clientInfo(request))
     notifyConnectionCount()
 
@@ -201,6 +267,8 @@ export async function startServer(): Promise<number> {
     }
 
     ws.on('message', (raw) => {
+      // A renewed key closes this socket; ignore whatever is still in flight.
+      if (ws.readyState !== WebSocket.OPEN) return
       try {
         const parsed: unknown = JSON.parse(raw.toString())
         const command = parseRemoteCommand(parsed)

@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Security
+
+- Pair the phone remote with a key carried by the QR code. Phones and bookmarks
+  from earlier versions need to scan the code once; the key is kept between
+  launches, and a button next to the code creates a new one
+- Harden the local server, the desktop window, and campaign import
+
 ### Fixed
 
 - Fade music in over the climate's crossfade duration when switching from an

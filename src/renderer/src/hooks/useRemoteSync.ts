@@ -95,8 +95,8 @@ export function useRemoteSync(): void {
     }
 
     // Fetch server info and set URL in connection store
-    window.api.getServerInfo().then(({ port, localIP, clients }) => {
-      useConnectionStore.getState().setServerUrl(`http://${localIP}:${port}`)
+    window.api.getServerInfo().then(({ port, localIP, remoteKey, clients }) => {
+      useConnectionStore.getState().setServerUrl(`http://${localIP}:${port}/#${remoteKey}`)
       useConnectionStore.getState().setConnectedClients(clients.length, clients)
     })
 

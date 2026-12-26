@@ -1,4 +1,3 @@
-import { ElectronAPI } from '@electron-toolkit/preload'
 import type {
   Campaign,
   LoadCampaignsResult,
@@ -38,7 +37,13 @@ interface AmboraAPI {
     campaign: Campaign,
     onProgress: (progress: CollectMediaProgress) => void,
   ): Promise<CollectCampaignMediaResult>
-  getServerInfo(): Promise<{ port: number; localIP: string; clients: RemoteClientInfo[] }>
+  getServerInfo(): Promise<{
+    port: number
+    localIP: string
+    remoteKey: string
+    clients: RemoteClientInfo[]
+  }>
+  renewRemoteKey(): Promise<string>
   onRemoteCommand(callback: (command: RemoteCommand) => void): () => void
   onConnectionStatus(
     callback: (status: { connectedClients: number; clients: RemoteClientInfo[] }) => void,
@@ -52,7 +57,6 @@ interface AmboraAPI {
 
 declare global {
   interface Window {
-    electron: ElectronAPI
     api: AmboraAPI
   }
 }

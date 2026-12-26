@@ -1,9 +1,11 @@
 import { useEffect, useState } from 'react'
 import QRCode from 'qrcode'
+import { RefreshCw } from 'lucide-react'
+import { toast } from 'sonner'
 import { useConnectionStore } from '@/store/connectionStore'
 
 export function QRCodePanel(): React.JSX.Element {
-  const { serverUrl, connectedClients, clients } = useConnectionStore()
+  const { serverUrl, connectedClients, clients, renewKey } = useConnectionStore()
   const [qrDataUrl, setQrDataUrl] = useState<string | null>(null)
 
   useEffect(() => {
@@ -31,13 +33,28 @@ export function QRCodePanel(): React.JSX.Element {
 
   const isConnected = connectedClients > 0
 
+  function handleRenew(): void {
+    renewKey()
+      .then(() => toast.success('New code ready. Scan it again on every phone.'))
+      .catch(() => toast.error('Could not create a new code'))
+  }
+
   return (
     <div className="mt-auto border-t border-border-subtle p-4">
       <div className="rounded-md bg-surface-2 p-4">
-        <div className="flex items-center gap-2">
+        <div className="flex items-center justify-between gap-2">
           <p className="text-[11px] font-semibold uppercase tracking-[0.06em] text-text-tertiary">
             Connect Phone
           </p>
+          <button
+            type="button"
+            onClick={handleRenew}
+            aria-label="Create a new code and disconnect every phone"
+            title="Create a new code and disconnect every phone"
+            className="rounded-sm p-1 text-text-secondary transition-colors hover:text-text-primary focus-visible:outline-2 focus-visible:outline-accent"
+          >
+            <RefreshCw size={14} strokeWidth={2} />
+          </button>
         </div>
 
         {qrDataUrl && (
@@ -46,7 +63,9 @@ export function QRCodePanel(): React.JSX.Element {
           </div>
         )}
 
-        <p className="mt-2 select-all text-center text-[11px] text-text-tertiary">{serverUrl}</p>
+        <p className="mt-2 select-all break-all text-center text-[11px] text-text-tertiary">
+          {serverUrl}
+        </p>
 
         {isConnected ? (
           <div className="mt-3 space-y-1.5">
