@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Plus } from 'lucide-react'
 import { ClimateCard } from '@/components/ClimateCard'
 import { ClimateDetail } from '@/components/ClimateDetail'
@@ -12,6 +12,7 @@ import { validateLocalAudioFile } from '@/lib/validateLocalAudio'
 import { probeLocalTrack } from '@/audio/probeTrack'
 import { useDiagnosticsStore } from '@/store/diagnosticsStore'
 import { debugLog } from '@/lib/debugLog'
+import { moveItemId } from '@/lib/reorderItems'
 
 interface ClimateGridProps {
   campaign: Campaign
@@ -24,10 +25,20 @@ export function ClimateGrid({ campaign }: ClimateGridProps): React.JSX.Element {
   const [selectedClimateId, setSelectedClimateId] = useState<string | null>(null)
   const [draggedClimateId, setDraggedClimateId] = useState<string | null>(null)
   const [reorderTargetId, setReorderTargetId] = useState<string | null>(null)
+  const cardRefs = useRef(new Map<string, HTMLButtonElement>())
+  const pendingKeyboardFocusRef = useRef<string | null>(null)
   const safetyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
   const sorted = [...campaign.climates].sort((a, b) => a.order - b.order)
   const selectedClimate = sorted.find((c) => c.id === selectedClimateId)
+
+  // Moving a card in the DOM can drop focus; put it back so repeated presses work.
+  useLayoutEffect(() => {
+    const climateId = pendingKeyboardFocusRef.current
+    if (!climateId) return
+    pendingKeyboardFocusRef.current = null
+    cardRefs.current.get(climateId)?.focus()
+  }, [campaign.climates])
 
   // Safety timer: clear fade animations if they overshoot
   useEffect(() => {
@@ -195,6 +206,14 @@ export function ClimateGrid({ campaign }: ClimateGridProps): React.JSX.Element {
     setReorderTargetId(null)
   }
 
+  function handleKeyboardMove(climateId: string, offset: -1 | 1): void {
+    const ids = sorted.map((climate) => climate.id)
+    const reorderedIds = moveItemId(ids, climateId, offset)
+    if (reorderedIds === ids) return
+    pendingKeyboardFocusRef.current = climateId
+    reorderClimates(campaign.id, reorderedIds)
+  }
+
   if (selectedClimate) {
     return (
       <ClimateDetail
@@ -210,8 +229,8 @@ export function ClimateGrid({ campaign }: ClimateGridProps): React.JSX.Element {
       {sorted.map((climate) => (
         <ClimateCard
           key={climate.id}
-          campaignId={campaign.id}
           climate={climate}
+          isCurrent={climate.id === activeClimateId}
           isActive={climate.id === activeClimateId && isPlaying}
           isSelected={false}
           fadeAnimation={fadeAnimations.find((fa) => fa.climateId === climate.id)}
@@ -235,6 +254,12 @@ export function ClimateGrid({ campaign }: ClimateGridProps): React.JSX.Element {
             setDraggedClimateId(null)
             setReorderTargetId(null)
           }}
+          cardRef={(element) => {
+            if (element) cardRefs.current.set(climate.id, element)
+            else cardRefs.current.delete(climate.id)
+          }}
+          onMoveEarlier={() => handleKeyboardMove(climate.id, -1)}
+          onMoveLater={() => handleKeyboardMove(climate.id, 1)}
         />
       ))}
       <button
