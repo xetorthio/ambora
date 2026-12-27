@@ -498,3 +498,36 @@ describe('ambient layer import', () => {
     expect(result.campaign.climates[0].ambientLayers).toBeUndefined()
   })
 })
+
+describe('hostile import values', () => {
+  it('clamps numbers and drops a video ID that is not one', () => {
+    const result = deserializeCampaignFromImport(
+      JSON.stringify({
+        ambora: { version: 5, exportedAt: '', appVersion: '' },
+        campaign: {
+          name: 'Import',
+          climates: [
+            {
+              name: 'Scene',
+              crossfadeDuration: 1e9,
+              tracks: [{ title: 'T', source: 'youtube', youtubeVideoId: '../redirect?q=x' }],
+              ambientLayers: [
+                { name: 'L', volume: 10000, minDelaySec: -5, maxDelaySec: 1e9, clips: [] },
+              ],
+            },
+          ],
+        },
+      }),
+    )
+    expect(result.success).toBe(true)
+    if (!result.success) return
+    const [climate] = result.campaign.climates
+    expect(climate.crossfadeDuration).toBe(10)
+    expect(climate.tracks[0].youtubeVideoId).toBeUndefined()
+    expect(climate.ambientLayers![0]).toMatchObject({
+      volume: 100,
+      minDelaySec: 1,
+      maxDelaySec: 600,
+    })
+  })
+})

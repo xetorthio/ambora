@@ -2,7 +2,6 @@ import {
   app,
   shell,
   BrowserWindow,
-  ipcMain,
   protocol,
   net,
   dialog,
@@ -31,6 +30,8 @@ import {
   updateCachedState,
   getLocalIP,
   getConnectedClients,
+  getRemoteKey,
+  renewKey,
   setMainWindow,
   DEFAULT_PORT,
   PORT_ATTEMPTS,
@@ -40,7 +41,13 @@ import { probeAudioFile } from './audioProbe'
 import { tokenFromLocalAudioUrl } from '../shared/localAudioUrl'
 import { collectCampaignMedia } from './collectCampaignMedia'
 import { initAutoUpdate } from './autoUpdate'
-import type { Campaign, CollectMediaProgress } from '../shared/types'
+import { handleTrusted, onTrusted, restrictNavigation, setAppUrl } from './windowSecurity'
+import type {
+  Campaign,
+  CollectMediaProgress,
+  RemoteFullState,
+  RemoteStateMessage,
+} from '../shared/types'
 
 let mainWindow: BrowserWindow | null = null
 // token -> absolute file path, and the reverse index so repeated requests for
@@ -113,26 +120,22 @@ function createWindow(serverPort: number): BrowserWindow {
     win.show()
   })
 
-  win.webContents.setWindowOpenHandler((details) => {
-    shell.openExternal(details.url)
-    return { action: 'deny' }
-  })
+  restrictNavigation(win)
 
   // HMR for renderer base on electron-vite cli.
   // Load the remote URL for development or the local html file for production.
   // Production loads from the Express server so the renderer gets a proper
   // HTTP origin that YouTube accepts for embedding (avoids error 153).
-  if (is.dev && process.env['ELECTRON_RENDERER_URL']) {
-    win.loadURL(process.env['ELECTRON_RENDERER_URL'])
-  } else {
-    win.loadURL(`http://localhost:${serverPort}/desktop/`)
-  }
+  const appUrl =
+    (is.dev && process.env['ELECTRON_RENDERER_URL']) || `http://localhost:${serverPort}/desktop/`
+  setAppUrl(appUrl)
+  win.loadURL(appUrl)
 
   return win
 }
 
 function registerIpcHandlers(serverPort: number): void {
-  ipcMain.handle('data:get-campaigns', () => {
+  handleTrusted('data:get-campaigns', () => {
     const startedAt = performance.now()
     const result = loadCampaigns()
     if (is.dev) {
@@ -143,26 +146,33 @@ function registerIpcHandlers(serverPort: number): void {
     return result
   })
 
-  ipcMain.on('data:save-campaigns', (_event, campaigns) => {
+  onTrusted('data:save-campaigns', (_event, campaigns: Campaign[]) => {
     saveCampaigns(campaigns)
   })
 
-  ipcMain.handle('server:get-info', () => {
-    return { port: serverPort, localIP: getLocalIP(), clients: getConnectedClients() }
+  handleTrusted('server:get-info', () => {
+    return {
+      port: serverPort,
+      localIP: getLocalIP(),
+      remoteKey: getRemoteKey(),
+      clients: getConnectedClients(),
+    }
   })
 
-  ipcMain.on('remote:state-update', (_event, message) => {
+  handleTrusted('server:renew-key', () => renewKey())
+
+  onTrusted('remote:state-update', (_event, message: RemoteStateMessage) => {
     broadcastToClients(message)
   })
 
-  ipcMain.on('remote:full-state', (_event, state, broadcast = false) => {
+  onTrusted('remote:full-state', (_event, state: RemoteFullState, broadcast = false) => {
     updateCachedState(state)
     if (broadcast) {
       broadcastToClients({ type: 'full-state', payload: state })
     }
   })
 
-  ipcMain.handle('audio:register-path', (_event, filePath: string) => {
+  handleTrusted('audio:register-path', (_event, filePath: string) => {
     const existing = audioTokenByPath.get(filePath)
     if (existing) return existing
     const token = randomUUID()
@@ -171,7 +181,7 @@ function registerIpcHandlers(serverPort: number): void {
     return token
   })
 
-  ipcMain.handle('audio:get-lufs', (_event, filePath: string, requestId: string) => {
+  handleTrusted('audio:get-lufs', (_event, filePath: string, requestId: string) => {
     if (typeof filePath !== 'string' || filePath.length === 0) {
       return { ok: false, reason: 'Missing file path' }
     }
@@ -181,35 +191,35 @@ function registerIpcHandlers(serverPort: number): void {
     return getLufs(filePath, requestId)
   })
 
-  ipcMain.on('audio:cancel-lufs', (_event, requestId: string) => {
+  onTrusted('audio:cancel-lufs', (_event, requestId: string) => {
     if (typeof requestId === 'string' && requestId.length > 0) {
       cancelLufsRequest(requestId)
     }
   })
 
-  ipcMain.handle('audio:probe-file', (_event, filePath: string) => {
+  handleTrusted('audio:probe-file', (_event, filePath: string) => {
     if (typeof filePath !== 'string' || filePath.length === 0) {
       return { ok: false, reason: 'Missing file path' }
     }
     return probeAudioFile(filePath)
   })
 
-  ipcMain.on('audio:show-in-folder', (_event, filePath: string) => {
+  onTrusted('audio:show-in-folder', (_event, filePath: string) => {
     if (typeof filePath === 'string' && filePath.length > 0) {
       shell.showItemInFolder(filePath)
     }
   })
 
-  ipcMain.on('debug:log', (_event, record: DebugLogRecord) => {
+  onTrusted('debug:log', (_event, record: DebugLogRecord) => {
     if (!record || typeof record.event !== 'string' || record.event.length > 120) return
     appendDebugLog(record)
   })
 
-  ipcMain.handle('app:get-version', () => {
+  handleTrusted('app:get-version', () => {
     return app.getVersion()
   })
 
-  ipcMain.handle(
+  handleTrusted(
     'campaign:export',
     async (_event, json: string, suggestedName: string): Promise<boolean> => {
       const { canceled, filePath } = await dialog.showSaveDialog({
@@ -222,7 +232,7 @@ function registerIpcHandlers(serverPort: number): void {
     },
   )
 
-  ipcMain.handle('campaign:import', async (): Promise<string | null> => {
+  handleTrusted('campaign:import', async (): Promise<string | null> => {
     const { canceled, filePaths } = await dialog.showOpenDialog({
       filters: [AMBORA_FILE_FILTER],
       properties: ['openFile'],
@@ -231,7 +241,7 @@ function registerIpcHandlers(serverPort: number): void {
     return readFileSync(filePaths[0], 'utf-8')
   })
 
-  ipcMain.handle('campaign:collect-media', (event, campaign: Campaign, requestId: string) =>
+  handleTrusted('campaign:collect-media', (event, campaign: Campaign, requestId: string) =>
     collectCampaignMedia(campaign, (progress: CollectMediaProgress) => {
       if (!event.sender.isDestroyed()) {
         event.sender.send('campaign:collect-media-progress', { requestId, progress })
@@ -239,7 +249,7 @@ function registerIpcHandlers(serverPort: number): void {
     }),
   )
 
-  ipcMain.handle('youtube:get-title', async (_event, videoUrl: string) => {
+  handleTrusted('youtube:get-title', async (_event, videoUrl: string) => {
     try {
       const response = await net.fetch(
         `https://www.youtube.com/oembed?url=${encodeURIComponent(videoUrl)}&format=json`,

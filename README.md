@@ -86,7 +86,7 @@ npm run dist
 2. **Add climates** — Create moods like "Tavern", "Combat", "Forest" with colors and icons
 3. **Add tracks** — Paste YouTube URLs or pick local audio files for each climate
 4. **Add sound effects** — Import one-shot sounds and optionally assign letter shortcuts
-5. **Start a session** — Click the QR code icon, scan from your phone
+5. **Start a session** — Scan the QR code in the sidebar from your phone. It carries a key, so the address alone won't connect
 6. **Play** — Tap climates and sound effects from your phone
 
 See the [Soundboard Guide](docs/SOUNDBOARD.md) for file import, shortcuts,

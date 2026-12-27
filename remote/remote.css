@@ -894,6 +894,8 @@ button {
 }
 
 .disconnected-overlay__sub {
+  max-width: 280px;
+  text-align: center;
   font-size: 14px;
   color: var(--text-secondary);
 }

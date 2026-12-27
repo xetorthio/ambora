@@ -1,6 +1,5 @@
 import { contextBridge, ipcRenderer, webUtils } from 'electron'
 import { randomUUID } from 'node:crypto'
-import { electronAPI } from '@electron-toolkit/preload'
 import type {
   Campaign,
   LoadCampaignsResult,
@@ -76,8 +75,13 @@ const api = {
     }
   },
 
-  getServerInfo: (): Promise<{ port: number; localIP: string; clients: RemoteClientInfo[] }> =>
-    ipcRenderer.invoke('server:get-info'),
+  getServerInfo: (): Promise<{
+    port: number
+    localIP: string
+    remoteKey: string
+    clients: RemoteClientInfo[]
+  }> => ipcRenderer.invoke('server:get-info'),
+  renewRemoteKey: (): Promise<string> => ipcRenderer.invoke('server:renew-key'),
   onRemoteCommand: (callback: (command: RemoteCommand) => void): (() => void) => {
     const handler = (_event: Electron.IpcRendererEvent, command: RemoteCommand): void => {
       callback(command)
@@ -128,14 +132,11 @@ const api = {
 // just add to the DOM global.
 if (process.contextIsolated) {
   try {
-    contextBridge.exposeInMainWorld('electron', electronAPI)
     contextBridge.exposeInMainWorld('api', api)
   } catch (error) {
     console.error(error)
   }
 } else {
-  // @ts-ignore (define in dts)
-  window.electron = electronAPI
   // @ts-ignore (define in dts)
   window.api = api
 }

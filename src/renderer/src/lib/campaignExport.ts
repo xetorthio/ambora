@@ -16,15 +16,31 @@ import type {
   ExportedSoundboardSound,
 } from '../../../shared/exportTypes'
 import { AMBORA_FILE_VERSION } from '../../../shared/exportTypes'
-import { AMBIENT_DEFAULTS, SOUNDBOARD_DEFAULTS } from '@/lib/constants'
+import { AMBIENT_DEFAULTS, DEFAULTS, SOUNDBOARD_DEFAULTS } from '@/lib/constants'
 import { clampPitchVariation } from '@/audio/playbackVariation'
 import { normalizeRemoteLabel } from '../../../shared/remoteLabel'
 
-function clampVolume(value: unknown, fallback: number): number {
+function clampNumber(value: unknown, min: number, max: number, fallback: number): number {
   return typeof value === 'number' && Number.isFinite(value)
-    ? Math.max(0, Math.min(100, value))
+    ? Math.max(min, Math.min(max, value))
     : fallback
 }
+
+function clampVolume(value: unknown, fallback: number): number {
+  return clampNumber(value, 0, 100, fallback)
+}
+
+function clampDelay(value: unknown, fallback: number): number {
+  return clampNumber(
+    value,
+    AMBIENT_DEFAULTS.minDelayBound,
+    AMBIENT_DEFAULTS.maxDelayBound,
+    fallback,
+  )
+}
+
+/** The ID becomes part of an embed URL, so nothing that could alter the path. */
+const YOUTUBE_ID_RE = /^[\w-]{1,64}$/
 
 function normalizeShortcutKey(value: unknown): string | undefined {
   if (typeof value !== 'string') return undefined
@@ -194,7 +210,9 @@ export function deserializeCampaignFromImport(raw: string): ImportResult {
             source: t.source === 'youtube' ? 'youtube' : 'local',
             order: typeof t.order === 'number' ? t.order : tracks.length,
           }
-          if (t.youtubeVideoId) track.youtubeVideoId = String(t.youtubeVideoId)
+          if (typeof t.youtubeVideoId === 'string' && YOUTUBE_ID_RE.test(t.youtubeVideoId)) {
+            track.youtubeVideoId = t.youtubeVideoId
+          }
           if (t.youtubeUrl) track.youtubeUrl = String(t.youtubeUrl)
           if (typeof t.duration === 'number') track.duration = t.duration
 
@@ -241,17 +259,15 @@ export function deserializeCampaignFromImport(raw: string): ImportResult {
             name: typeof l.name === 'string' ? l.name : 'Untitled Layer',
             mode: l.mode === 'random' || l.mode === 'oneshot' ? l.mode : 'loop',
             enabled: typeof l.enabled === 'boolean' ? l.enabled : true,
-            volume: typeof l.volume === 'number' ? l.volume : AMBIENT_DEFAULTS.volume,
+            volume: clampVolume(l.volume, AMBIENT_DEFAULTS.volume),
             pitchVariation: clampPitchVariation(
               typeof l.pitchVariation === 'number' ? l.pitchVariation : undefined,
             ),
             clips,
             clipOrder:
               l.clipOrder === 'random' || l.clipOrder === 'sequential' ? l.clipOrder : 'shuffle',
-            minDelaySec:
-              typeof l.minDelaySec === 'number' ? l.minDelaySec : AMBIENT_DEFAULTS.minDelaySec,
-            maxDelaySec:
-              typeof l.maxDelaySec === 'number' ? l.maxDelaySec : AMBIENT_DEFAULTS.maxDelaySec,
+            minDelaySec: clampDelay(l.minDelaySec, AMBIENT_DEFAULTS.minDelaySec),
+            maxDelaySec: clampDelay(l.maxDelaySec, AMBIENT_DEFAULTS.maxDelaySec),
             order: typeof l.order === 'number' ? l.order : ambientLayers.length,
           })
         }
@@ -272,7 +288,12 @@ export function deserializeCampaignFromImport(raw: string): ImportResult {
         color: typeof cl.color === 'string' ? cl.color : '#7B93F5',
         icon: typeof cl.icon === 'string' ? cl.icon : 'Swords',
         order: typeof cl.order === 'number' ? cl.order : climates.length,
-        crossfadeDuration: typeof cl.crossfadeDuration === 'number' ? cl.crossfadeDuration : 4,
+        crossfadeDuration: clampNumber(
+          cl.crossfadeDuration,
+          DEFAULTS.minCrossfade,
+          DEFAULTS.maxCrossfade,
+          DEFAULTS.crossfadeDuration,
+        ),
         tracks,
         ...(ambientLayers.length > 0 ? { ambientLayers } : {}),
       })

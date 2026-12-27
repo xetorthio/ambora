@@ -41,6 +41,20 @@ Phone Remote ──WebSocket──→ Main Process ──IPC──→ Renderer (
                                               (state sync)
 ```
 
+## Remote Access
+
+`src/main/remoteAccess.ts` decides who may connect to the local server.
+
+- The pairing URL is `http://<ip>:<port>/#<key>`. The key sits after `#` so it is
+  never part of a page request; `remote.js` stores it and sends it when opening
+  the WebSocket. A wrong key closes the socket with code 4401.
+- The key persists in `ambora-data/remote-key`. Renewing it closes every phone.
+- `Host` must be an IP address, `localhost` or a `.local` name, and a WebSocket's
+  `Origin` must be the page this server sent.
+
+`src/main/windowSecurity.ts` keeps the desktop window on its own page and answers
+IPC only from it. Register new channels with `handleTrusted` and `onTrusted`.
+
 ## Audio Engine
 
 Dual-channel crossfade system with channels A and B that alternate:

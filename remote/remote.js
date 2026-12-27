@@ -356,6 +356,8 @@
     dom.btnMute = document.getElementById('btn-mute')
     dom.volumeSlider = document.getElementById('volume-slider')
     dom.disconnectedOverlay = document.getElementById('disconnected-overlay')
+    dom.disconnectedText = document.getElementById('disconnected-text')
+    dom.disconnectedSub = document.getElementById('disconnected-sub')
     dom.wifiOffIcon = document.getElementById('wifi-off-icon')
     dom.ambient = document.getElementById('ambient')
     dom.ambientPanel = document.getElementById('ambient-panel')
@@ -375,9 +377,26 @@
   var maxReconnectDelay = 30000
   var reconnectTimer = null
 
+  // The pairing URL carries the key after '#', which browsers never send in the
+  // page request. Kept in the address bar too, so a bookmark stays paired.
+  var REMOTE_KEY_STORAGE = 'ambora-remote-key'
+  var KEY_REJECTED = 4401
+  var remoteKey = ''
+  var keyRejected = false
+
+  function loadRemoteKey() {
+    remoteKey = location.hash.slice(1)
+    try {
+      if (remoteKey) localStorage.setItem(REMOTE_KEY_STORAGE, remoteKey)
+      else remoteKey = localStorage.getItem(REMOTE_KEY_STORAGE) || ''
+    } catch (e) {
+      // Storage unavailable: the key in the URL still works.
+    }
+  }
+
   function connect() {
     var protocol = location.protocol === 'https:' ? 'wss:' : 'ws:'
-    var url = protocol + '//' + location.host
+    var url = protocol + '//' + location.host + '/?key=' + encodeURIComponent(remoteKey)
 
     try {
       ws = new WebSocket(url)
@@ -386,8 +405,12 @@
       return
     }
 
-    ws.onopen = function () {
+    // Connected means the desktop accepted the key and sent its state, not that
+    // the socket opened: a rejected key opens and closes straight away.
+    function markConnected() {
+      if (state.connected) return
       state.connected = true
+      keyRejected = false
       reconnectDelay = 1000
       renderConnectionStatus()
     }
@@ -395,16 +418,19 @@
     ws.onmessage = function (event) {
       try {
         var msg = JSON.parse(event.data)
+        markConnected()
         handleMessage(msg)
       } catch (e) {
         // Ignore malformed messages
       }
     }
 
-    ws.onclose = function () {
+    ws.onclose = function (event) {
       state.connected = false
+      keyRejected = event.code === KEY_REJECTED
       renderConnectionStatus()
-      scheduleReconnect()
+      // Retrying a rejected key can't succeed; a new scan reloads it.
+      if (!keyRejected) scheduleReconnect()
     }
 
     ws.onerror = function () {
@@ -498,6 +524,10 @@
     } else {
       dom.connectionDot.classList.remove('connected')
       dom.disconnectedOverlay.classList.add('visible')
+      dom.disconnectedText.textContent = keyRejected ? 'Scan the QR code' : 'Disconnected'
+      dom.disconnectedSub.textContent = keyRejected
+        ? 'This phone is not paired. Scan the code in Ambora on the computer.'
+        : 'Trying to reconnect...'
     }
   }
 
@@ -718,7 +748,7 @@
     }
 
     // Now playing dot color
-    dom.nowPlayingDot.style.background = activeClimate ? activeClimate.color : ''
+    dom.nowPlayingDot.style.background = activeClimate ? safeColor(activeClimate.color) : ''
   }
 
   // ── Ambient Drawer ──
@@ -943,7 +973,7 @@
         '">' +
         '<button class="ambient-layer__toggle" role="switch" aria-checked="false" ' +
         'aria-label="Toggle ' +
-        escapeHtml(layer.name) +
+        escapeAttr(layer.name) +
         '"><span class="ambient-layer__dot"></span></button>' +
         '<span class="ambient-layer__meter" aria-hidden="true">' +
         '<span></span><span></span><span></span>' +
@@ -954,7 +984,7 @@
         '<input class="ambient-layer__volume" type="range" min="0" max="100" value="' +
         vol +
         '" aria-label="' +
-        escapeHtml(layer.name) +
+        escapeAttr(layer.name) +
         ' volume">' +
         '</div>'
     }
@@ -1392,6 +1422,20 @@
 
     bindEvents()
     renderAll()
+    loadRemoteKey()
+    // Scanning a new code while this page is open only changes the hash.
+    window.addEventListener('hashchange', function () {
+      loadRemoteKey()
+      if (reconnectTimer) clearTimeout(reconnectTimer)
+      reconnectTimer = null
+      if (ws) {
+        ws.onclose = null
+        ws.onmessage = null
+        ws.close()
+      }
+      state.connected = false
+      connect()
+    })
     connect()
   })
 })()
