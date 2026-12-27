@@ -47,7 +47,12 @@ async function run(app) {
   // Tap every signal the app creates: local tracks and the Windows-only
   // loopback capture that levels YouTube.
   await page.evaluate(() => {
-    window.__taps = { element: [], loopback: [], captures: [] }
+    window.__taps = { element: [], loopback: [], captures: [], playerErrors: [] }
+    window.addEventListener('message', ({ data }) => {
+      if (typeof data === 'string' && data.includes('"onError"')) {
+        window.__taps.playerErrors.push(JSON.parse(data).info)
+      }
+    })
     const proto = AudioContext.prototype
     const tap = (method, list) => {
       const original = proto[method]
@@ -126,6 +131,26 @@ async function run(app) {
     const level = await peak('element')
     check(`${ext} plays from the phone`, level > 0.02 && playback?.activeClimateId === ext, level)
   }
+  // The call the app makes to level YouTube, here against a tone of known sound.
+  const captured = await page.evaluate(async () => {
+    const context = new AudioContext()
+    try {
+      const options = { audio: true, video: true }
+      const stream = await navigator.mediaDevices.getDisplayMedia(options)
+      context.createMediaStreamSource(stream)
+      await new Promise((resolve) => setTimeout(resolve, 2000))
+      const samples = new Float32Array(4096)
+      window.__taps.loopback.at(-1).getFloatTimeDomainData(samples)
+      stream.getTracks().forEach((track) => track.stop())
+      return { peak: Number(Math.max(...samples).toFixed(4)) }
+    } catch (error) {
+      return { error: String(error) }
+    } finally {
+      await context.close()
+    }
+  })
+  check('system audio capture hears the app', captured.peak > 0.01, captured)
+
   send('play-pause')
   check('phone stops the music', await until(() => playback?.isPlaying === false, 5000))
 
@@ -165,6 +190,21 @@ async function run(app) {
   }
 
   activate('yt-a')
+  for (let i = 0; i < 12; i++) {
+    await wait(500)
+    const texts = []
+    for (const f of page.frames().slice(1))
+      texts.push(await f.evaluate(() => document.body?.innerText.slice(0, 300)).catch(String))
+    console.log(
+      'info sample',
+      i,
+      JSON.stringify([
+        await videos(),
+        texts,
+        await page.evaluate(() => window.__taps.playerErrors),
+      ]),
+    )
+  }
   await plays('YouTube plays', VIDEO_A)
   await page.screenshot({ path: path.join(scratch, 'youtube.png') })
   console.log(
@@ -197,6 +237,34 @@ async function run(app) {
   await page.keyboard.press('Escape')
   await page.screenshot({ path: path.join(scratch, 'window.png') })
   phone.close()
+
+  const http = require('node:http')
+  const embed = http.createServer((q, r) =>
+    r
+      .setHeader('content-type', 'text/html')
+      .end(
+        `<iframe width=640 height=360 allow="autoplay" src="https://www.youtube.com/embed/${VIDEO_A}?autoplay=1&mute=1"></iframe>`,
+      ),
+  )
+  await new Promise((r) => embed.listen(8123, '127.0.0.1', r))
+  const { chromium } = require('@playwright/test')
+  const edge = await chromium.launch({ channel: 'msedge', headless: false })
+  const tab = await edge.newPage()
+  await tab.goto('http://127.0.0.1:8123/')
+  await wait(12000)
+  const frame = tab.frames().find((f) => /youtube/.test(f.url()))
+  console.log(
+    'info edge',
+    JSON.stringify(
+      await frame
+        .evaluate(() => ({
+          t: document.querySelector('video')?.currentTime,
+          text: document.body.innerText.slice(0, 400),
+        }))
+        .catch(String),
+    ),
+  )
+  await edge.close()
 }
 
 async function main() {
