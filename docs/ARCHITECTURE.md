@@ -52,6 +52,10 @@ Phone Remote ──WebSocket──→ Main Process ──IPC──→ Renderer (
 - `Host` must be an IP address, `localhost` or a `.local` name, and a WebSocket's
   `Origin` must be the page this server sent.
 
+The desktop window loads from a second server bound to exactly `127.0.0.1`, not
+from the phone's. Its preload trusts that page, so the address must be one no
+other program can answer; never load the window from `localhost`.
+
 `src/main/windowSecurity.ts` keeps the desktop window on its own page and answers
 IPC only from it. Register new channels with `handleTrusted` and `onTrusted`.
 

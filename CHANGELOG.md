@@ -13,6 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   from earlier versions need to scan the code once; the key is kept between
   launches, and a button next to the code creates a new one
 - Harden the local server, the desktop window, and campaign import
+- Serve the desktop window from its own local address, apart from the phone remote
 
 ### Fixed
 

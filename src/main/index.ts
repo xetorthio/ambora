@@ -25,6 +25,7 @@ import icon from '../../resources/icon.png?asset'
 import { loadCampaigns, saveCampaigns, flushSave } from './data'
 import {
   startServer,
+  startDesktopServer,
   stopServer,
   broadcastToClients,
   updateCachedState,
@@ -98,7 +99,7 @@ function audioMimeForPath(filePath: string): string {
   }
 }
 
-function createWindow(serverPort: number): BrowserWindow {
+function createWindow(appUrl: string): BrowserWindow {
   // Create the browser window.
   const win = new BrowserWindow({
     title: `Ambora ${is.dev ? '(dev)' : `v${app.getVersion()}`}`,
@@ -122,12 +123,6 @@ function createWindow(serverPort: number): BrowserWindow {
 
   restrictNavigation(win)
 
-  // HMR for renderer base on electron-vite cli.
-  // Load the remote URL for development or the local html file for production.
-  // Production loads from the Express server so the renderer gets a proper
-  // HTTP origin that YouTube accepts for embedding (avoids error 153).
-  const appUrl =
-    (is.dev && process.env['ELECTRON_RENDERER_URL']) || `http://localhost:${serverPort}/desktop/`
   setAppUrl(appUrl)
   win.loadURL(appUrl)
 
@@ -426,14 +421,18 @@ async function startup(): Promise<void> {
     })
   }
 
-  // Start the Express server first: in production the renderer loads from
-  // http://localhost:<port>/desktop/, and the port it settled on has to reach
-  // the window, the pairing URL, and the QR code from one place.
+  // The port the phone server settled on has to reach the pairing URL and the QR
+  // code from one place, so it starts before anything can ask for it.
   const serverPort = await startServer()
+
+  // electron-vite's dev server provides hot reload; otherwise serve the build.
+  const appUrl =
+    (is.dev && process.env['ELECTRON_RENDERER_URL']) ||
+    (await startDesktopServer(join(__dirname, '../renderer')))
 
   registerIpcHandlers(serverPort)
 
-  mainWindow = createWindow(serverPort)
+  mainWindow = createWindow(appUrl)
   setMainWindow(mainWindow)
   initAutoUpdate(() => mainWindow)
 
@@ -441,7 +440,7 @@ async function startup(): Promise<void> {
     // On macOS it's common to re-create a window in the app when the
     // dock icon is clicked and there are no other windows open.
     if (BrowserWindow.getAllWindows().length === 0) {
-      mainWindow = createWindow(serverPort)
+      mainWindow = createWindow(appUrl)
       setMainWindow(mainWindow)
     }
   })
