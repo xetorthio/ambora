@@ -1,0 +1,125 @@
+name: Windows check
+
+# Builds the Windows installer, installs it on a clean machine and drives the
+# app the way a phone does. Nothing is published.
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - .github/windows-check/**
+      - .github/workflows/windows-check.yml
+
+permissions:
+  contents: read
+
+env:
+  # Newer than any 0.10 release, so the updater offers it, and never a real one.
+  CHECK_VERSION: 0.10.99
+
+jobs:
+  build:
+    name: unit tests and installer
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm version $env:CHECK_VERSION --no-git-tag-version
+      - run: npm run dist:win -- --publish never
+      - uses: actions/upload-artifact@v7
+        with:
+          name: windows-installer
+          path: |
+            dist/*-setup.exe
+            dist/*.blockmap
+            dist/latest.yml
+          retention-days: 3
+      - name: Unit tests
+        run: npm test
+
+  app:
+    name: install, play, uninstall
+    needs: build
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - uses: actions/download-artifact@v8
+        with:
+          name: windows-installer
+          path: installer
+      # The machine has no sound card, and Windows captures audio only from one.
+      - uses: LABSN/sound-ci-helpers@19599c3a177e6420c061a473b5aa63d1bc73c925 # v1.0.6
+      - name: Show audio devices
+        run: |
+          Get-Service AudioEndpointBuilder, Audiosrv | Format-Table Name, Status
+          Get-CimInstance Win32_SoundDevice | Format-Table Name, Status
+      - name: Install
+        run: |
+          $setup = Get-ChildItem installer/*-setup.exe
+          Start-Process $setup -ArgumentList '/S' -Wait
+          $exe = "$env:LOCALAPPDATA\Programs\ambora\ambora.exe"
+          (Get-Item $exe).VersionInfo | Format-List ProductName, ProductVersion
+          foreach ($folder in 'Desktop', 'Programs') {
+            $link = Join-Path ([Environment]::GetFolderPath($folder)) 'Ambora.lnk'
+            if (-not (Test-Path $link)) { throw "Missing shortcut $link" }
+          }
+      - name: Drive the app
+        run: node .github/windows-check/app.cjs check
+      - name: Uninstall
+        if: always()
+        run: |
+          $dir = "$env:LOCALAPPDATA\Programs\ambora"
+          Start-Process "$dir\Uninstall Ambora.exe" -ArgumentList '/S' -Wait
+          for ($i = 0; $i -lt 30 -and (Test-Path "$dir\ambora.exe"); $i++) { Start-Sleep 1 }
+          if (Test-Path "$dir\ambora.exe") { throw 'Ambora is still installed' }
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: app-check
+          path: |
+            check/*.png
+            check/*.log
+          retention-days: 7
+
+  update:
+    name: update from the last release
+    needs: build
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - uses: actions/download-artifact@v8
+        with:
+          name: windows-installer
+          path: installer
+      - name: Install the last release
+        run: |
+          gh release download --repo $env:GITHUB_REPOSITORY --pattern '*-setup.exe' --dir previous
+          Start-Process (Get-ChildItem previous/*-setup.exe) -ArgumentList '/S' -Wait
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - name: Update it
+        run: |
+          New-Item -ItemType Directory check | Out-Null
+          node .github/windows-check/update.cjs installer $env:CHECK_VERSION check
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: update-check
+          path: check
+          retention-days: 7

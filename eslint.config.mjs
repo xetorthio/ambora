@@ -14,6 +14,7 @@ export default defineConfig(
       'src/renderer/src/components/ui/**',
       'remote/**',
       'build/**',
+      '.github/**',
     ],
   },
   tseslint.configs.recommended,
