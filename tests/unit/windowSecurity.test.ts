@@ -25,7 +25,7 @@ import {
   setAppUrl,
 } from '../../src/main/windowSecurity'
 
-const APP = 'http://localhost:3000/desktop/'
+const APP = 'http://127.0.0.1:3000/desktop/'
 
 function ipcEvent(url: string, parent: unknown = null): unknown {
   return { senderFrame: { url, parent }, sender: { isDestroyed: () => false, getURL: () => url } }
@@ -39,8 +39,8 @@ beforeEach(() => {
 describe('window security', () => {
   it('recognises only the desktop page as the app', () => {
     expect(isAppUrl(`${APP}#x`)).toBe(true)
-    expect(isAppUrl('http://localhost:3000/')).toBe(false)
-    expect(isAppUrl('http://localhost:3001/desktop/')).toBe(false)
+    expect(isAppUrl('http://127.0.0.1:3000/')).toBe(false)
+    expect(isAppUrl('http://127.0.0.1:3001/desktop/')).toBe(false)
     expect(isAppUrl('https://example.com/desktop/')).toBe(false)
     expect(isAppUrl('not a url')).toBe(false)
   })
