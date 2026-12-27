@@ -50,6 +50,12 @@ Dual-channel crossfade system with channels A and B that alternate:
 3. Track ends: crossfade to next track within the climate
 4. Supports both local files (Web Audio API) and YouTube (IFrame API)
 
+YouTube iframes share one renderer process, and removing one that has played
+freezes the others. A finished YouTube player is therefore paused and parked, and
+all parked iframes are removed once no YouTube player is live. After a minute of
+silence the paused player is released too, which frees them all; resuming then
+reloads the track at its saved position instead of continuing instantly.
+
 ## Ambient Engine
 
 `AmbientEngine` runs beside the music engine, sharing its `AudioContext` (owned by

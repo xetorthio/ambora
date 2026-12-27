@@ -1,7 +1,7 @@
 import { toast } from 'sonner'
 import { CrossfadeManager } from './CrossfadeManager'
 import { LocalPlayer } from './LocalPlayer'
-import { YouTubePlayer, removeOrphanedYouTubeContainers } from './YouTubePlayer'
+import { YouTubePlayer } from './YouTubePlayer'
 import {
   GainNodeVolumeController,
   DirectVolumeController,
@@ -81,6 +81,13 @@ interface ClimatePlaybackSnapshot {
   trackFingerprint: string
 }
 
+/** Where a YouTube track stood when its paused player was released. */
+interface ReleasedTrack {
+  trackId: string
+  positionSec: number
+  durationSec: number | undefined
+}
+
 interface ResolvedClimatePlaybackSnapshot {
   trackIndex: number
   positionSec: number
@@ -89,6 +96,10 @@ interface ResolvedClimatePlaybackSnapshot {
 const FADE_IN_DURATION = 1
 const FADE_TO_SILENCE_DURATION = 3
 const TRACK_CROSSFADE_DURATION = 2
+// How long a silenced YouTube player is kept for an instant resume before it is
+// released. A session is usually left silenced rather than idle, so without this
+// the iframes would hold their memory for as long as the app stays open.
+const SILENCE_RELEASE_MS = 60_000
 // Extra lead time (on top of the crossfade length) for loading the next track so
 // it is ready to overlap the outgoing one instead of starting from silence.
 const NEAR_END_PRELOAD_MARGIN = 1
@@ -123,6 +134,8 @@ export class AudioEngine {
   private failedTrackIds = new Set<string>()
   private shuffleBag = new ShuffleBag()
   private ambient = AmbientEngine.getInstance()
+  private silenceReleaseTimer: ReturnType<typeof setTimeout> | null = null
+  private releasedTrack: ReleasedTrack | null = null
   /** In-flight main-process LUFS job id — cancelled when the channel advances. */
   private activeLufsRequestId: string | null = null
 
@@ -289,6 +302,7 @@ export class AudioEngine {
       channel.player = null
     }
     channel.state = 'inactive'
+    this.releasedTrack = null
     // Reset the GainNode to 0 for local file routing
     const now = channel.gainNode.context.currentTime
     channel.gainNode.gain.cancelScheduledValues(now)
@@ -742,8 +756,6 @@ export class AudioEngine {
     this.crossfadeManager.cancelAll()
     if (this.channelA) this.disposeChannel(this.channelA)
     if (this.channelB) this.disposeChannel(this.channelB)
-    // Safe to remove orphaned YouTube iframes now — no players are active.
-    removeOrphanedYouTubeContainers()
     this.engineState = 'idle'
     this.pendingActiveChannelId = null
     this.isActivationLoading = false
@@ -1043,7 +1055,6 @@ export class AudioEngine {
         this.crossfadeManager.fadeChannel(channel.id, channel.volumeController, 0, duration, () => {
           if (this.activationSeq !== mySeq) return
           this.disposeChannel(channel)
-          removeOrphanedYouTubeContainers()
         })
       } else {
         this.disposeChannel(channel)
@@ -1214,7 +1225,92 @@ export class AudioEngine {
         channel.player?.pause()
         this.updateStore({ isPlaying: false, isFadingToSilence: false })
         useAudioStore.getState().clearAllFadeAnimations()
+        this.scheduleSilenceRelease(channel)
       },
+    )
+  }
+
+  private scheduleSilenceRelease(channel: Channel): void {
+    this.cancelSilenceRelease()
+    const player = channel.player
+    // Local players are cheap to keep, and hold no YouTube iframes back.
+    if (!(player instanceof YouTubePlayer)) return
+    this.silenceReleaseTimer = setTimeout(() => {
+      this.silenceReleaseTimer = null
+      // Anything that moved on from this silence replaced or restarted the player.
+      if (this.engineState !== 'fading-to-silence' || channel.player !== player) return
+      const trackId = useAudioStore.getState().activeTrackId
+      if (!trackId) return
+
+      const released: ReleasedTrack = {
+        trackId,
+        positionSec: player.getCurrentTime(),
+        durationSec: player.getDuration(),
+      }
+      this.disposeChannel(channel)
+      this.releasedTrack = released
+    }, SILENCE_RELEASE_MS)
+  }
+
+  private cancelSilenceRelease(): void {
+    if (this.silenceReleaseTimer === null) return
+    clearTimeout(this.silenceReleaseTimer)
+    this.silenceReleaseTimer = null
+  }
+
+  /** Resume a silenced track whose player was released, from where it stood. */
+  private async reloadReleasedTrack(climate: Climate, released: ReleasedTrack): Promise<void> {
+    const sorted = this.sortedTracks(climate)
+    if (sorted.length === 0) {
+      this.goIdle()
+      return
+    }
+    // The climate may have been edited meanwhile; syncClimate() keeps the index.
+    const track = sorted[this.currentTrackIndex % sorted.length]
+    const positionSec = track.id === released.trackId ? released.positionSec : 0
+
+    const mySeq = ++this.activationSeq
+    this.isActivationLoading = true
+    this.ensureContext()
+    this.updateStore({
+      activeTrackId: track.id,
+      isPlaying: true,
+      isFadingToSilence: false,
+      isTrackLoading: true,
+    })
+    this.ambient.fadeIn(FADE_IN_DURATION)
+
+    const channel = this.getActiveChannel()
+    const loaded = await this.loadAndPlayOnChannel(channel, track, positionSec, mySeq)
+    if (this.activationSeq !== mySeq) return
+    this.releasedTrack = null
+    this.isActivationLoading = false
+    this.updateStore({ isTrackLoading: false })
+    if (!loaded) {
+      await this.advanceToTrack(this.currentTrackIndex + 1)
+      return
+    }
+
+    channel.state = 'active'
+    this.engineState = 'playing'
+    if (track.source === 'youtube') this.startYouTubeAGC(channel)
+    this.fadeInActiveChannel(channel, climate.id)
+  }
+
+  private fadeInActiveChannel(channel: Channel, climateId: string): void {
+    const store = useAudioStore.getState()
+    store.clearAllFadeAnimations()
+    store.startFadeAnimation({
+      climateId,
+      direction: 'in',
+      durationMs: FADE_IN_DURATION * 1000,
+      startedAt: Date.now(),
+    })
+    this.crossfadeManager.fadeChannel(
+      channel.id,
+      channel.volumeController!,
+      this.getVolume01(),
+      FADE_IN_DURATION,
     )
   }
 
@@ -1265,6 +1361,12 @@ export class AudioEngine {
       return
     }
 
+    this.cancelSilenceRelease()
+    if (this.releasedTrack && this.currentClimate) {
+      void this.reloadReleasedTrack(this.currentClimate, this.releasedTrack)
+      return
+    }
+
     const channel = this.getActiveChannel()
     if (!channel.player) return
 
@@ -1274,21 +1376,7 @@ export class AudioEngine {
     this.ambient.fadeIn(FADE_IN_DURATION)
 
     this.updateStore({ isPlaying: true, isFadingToSilence: false })
-
-    store.clearAllFadeAnimations()
-    store.startFadeAnimation({
-      climateId: store.activeClimateId,
-      direction: 'in',
-      durationMs: FADE_IN_DURATION * 1000,
-      startedAt: Date.now(),
-    })
-
-    this.crossfadeManager.fadeChannel(
-      channel.id,
-      channel.volumeController!,
-      this.getVolume01(),
-      FADE_IN_DURATION,
-    )
+    this.fadeInActiveChannel(channel, store.activeClimateId)
   }
 
   setVolume(volume: number): void {
@@ -1347,6 +1435,12 @@ export class AudioEngine {
     // Nothing is graphed through a music channel in either state.
     if (this.engineState === 'idle' || this.engineState === 'ambient') return null
 
+    // Released while silent, or reloading from there: hold the position.
+    if (this.releasedTrack) {
+      const { positionSec, durationSec } = this.releasedTrack
+      return { positionSec, durationSec }
+    }
+
     // During a crossfade the incoming channel is the one the UI already labels
     // as the active track, so prefer it — same rule as getNormalizationInfo().
     const channelId = this.pendingActiveChannelId ?? this.activeChannelId
@@ -1372,13 +1466,13 @@ export class AudioEngine {
     this.ambient.dispose()
     SoundboardEngine.getInstance().dispose()
     this.youtubeAGC.dispose()
+    this.cancelSilenceRelease()
     this.cancelActiveLufs()
     this.stopPositionMonitor()
     this.autoAdvancing = false
     this.crossfadeManager.cancelAll()
     if (this.channelA) this.disposeChannel(this.channelA)
     if (this.channelB) this.disposeChannel(this.channelB)
-    removeOrphanedYouTubeContainers()
     this.volumeUnsub?.()
     closeAudioContext()
     this.audioContext = null
