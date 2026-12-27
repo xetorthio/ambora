@@ -13,7 +13,7 @@ Thank you for your interest in contributing to Ambora! This document provides gu
 
 ### Prerequisites
 
-- Node.js 20.x or later
+- Node.js 22.12 or later
 - npm 10.x or later
 - Git
 

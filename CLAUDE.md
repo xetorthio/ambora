@@ -8,7 +8,7 @@ Two interfaces: desktop app (Electron + React) for setup and audio playback, and
 
 ## Tech Stack
 
-- Electron 40.x + electron-vite 5.x + React 19 + TypeScript (strict)
+- Electron 45.x + electron-vite 5.x + React 19 + TypeScript (strict)
 - shadcn/ui (new-york style) + Tailwind CSS v4 (`@tailwindcss/vite`, config via `@theme` in CSS, NOT `tailwind.config.js`)
 - Zustand for state, Express + `ws` for local server, Web Audio API + YouTube IFrame API for playback
 - ESLint 9 (flat config), Prettier, Husky + lint-staged

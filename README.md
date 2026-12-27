@@ -28,6 +28,9 @@ Download the `.dmg` for your Mac: `arm64` for Apple Silicon, `x64` for Intel.
 macOS builds are signed with an Apple Developer ID and notarized, so they open
 normally after you drag `Ambora.app` to Applications.
 
+Ambora needs macOS 13 (Ventura) or later. On macOS 12, 0.10.0 is the last version
+that runs.
+
 ### Windows
 
 Windows SmartScreen may warn that the app is from an unknown publisher. Click
@@ -50,7 +53,7 @@ plain request to GitHub and sends no telemetry; offline, it fails silently.
 
 ### Prerequisites
 
-- [Node.js](https://nodejs.org/) 20.x or later
+- [Node.js](https://nodejs.org/) 22.12 or later
 - npm 10.x or later
 
 ### Development

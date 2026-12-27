@@ -356,6 +356,11 @@ jobs:
       # architectures (via Rosetta) rather than one that runs only on Apple
       # Silicon. electron-updater itself picks the arm64 zip on Apple Silicon
       # from `files`.
+      #
+      # minimumSystemVersion keeps a Mac on macOS 12 from replacing a working app
+      # with one its Electron can't launch on. electron-updater compares it with
+      # os.release(), which is the Darwin version: 22.0.0 is macOS 13. Raise it
+      # when an Electron upgrade raises LSMinimumSystemVersion.
       - name: Merge macOS update manifests
         shell: bash
         run: |
@@ -366,7 +371,8 @@ jobs:
           yq eval-all '
             select(fileIndex == 0) as $arm |
             select(fileIndex == 1) as $x64 |
-            $x64 | .files = ($x64.files + $arm.files)
+            $x64 | .files = ($x64.files + $arm.files) |
+            .minimumSystemVersion = "22.0.0"
           ' latest-mac-macos-arm64.yml latest-mac-macos-x64.yml > latest-mac.yml
           cat latest-mac.yml
           for arch in arm64 x64; do

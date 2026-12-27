@@ -23,7 +23,7 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "test:e2e": "playwright test",
-    "postinstall": "electron-builder install-app-deps",
+    "postinstall": "install-electron && electron-builder install-app-deps",
     "dist": "npm run build && electron-builder",
     "dist:win": "npm run build && electron-builder --win",
     "dist:mac": "npm run build && electron-builder --mac",
@@ -54,7 +54,7 @@
     "sonner": "^2.0.7",
     "tailwind-merge": "^3.5.0",
     "uuid": "^13.0.0",
-    "ws": "^8.19.0",
+    "ws": "^8.23.4",
     "zustand": "^5.0.11"
   },
   "devDependencies": {
@@ -72,7 +72,7 @@
     "@types/uuid": "^10.0.0",
     "@types/ws": "^8.18.1",
     "@vitejs/plugin-react": "^5.1.1",
-    "electron": "^39.2.6",
+    "electron": "^45.8.2",
     "electron-builder": "^26.16.1",
     "electron-vite": "^5.0.0",
     "eslint": "^9.39.1",
@@ -89,5 +89,10 @@
     "typescript": "^5.9.3",
     "vite": "^7.2.6",
     "vitest": "^4.0.18"
+  },
+  "overrides": {
+    "minimatch@^9 || ^10": "^11.0.8",
+    "semver@~7.7.3": "^7.8.6",
+    "tar@^7": "^8.0.2"
   }
 }
