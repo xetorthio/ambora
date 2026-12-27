@@ -13,7 +13,7 @@ interface AudioEngineState {
   channelA: unknown
   channelB: unknown
   ensureContext: () => void
-  loadAndPlayOnChannel: () => Promise<boolean>
+  loadAndPlayOnChannel: (channel: unknown) => Promise<boolean>
   pendingActiveChannelId: 'A' | 'B' | null
   ambient: { startClimate?: (climate: Climate, fadeSec: number) => void; fadeOut?: () => void }
   startYouTubeAGC: (channel: unknown) => void
@@ -304,5 +304,36 @@ describe('AudioEngine climate synchronisation', () => {
       expect(startAGC).toHaveBeenCalledOnce()
       startAGC.mockRestore()
     })
+
+    it.each([
+      ['a live ambient scene', 'ambient', true, 5],
+      ['silence', 'idle', false, 1],
+    ])(
+      'fades in the next track when the first fails, from %s',
+      async (_from, state, isPlaying, fadeSec) => {
+        let attempts = 0
+        internal.loadAndPlayOnChannel = async (channel): Promise<boolean> => {
+          if (attempts++ === 0) return false
+          Object.assign(channel as object, {
+            volumeController: { rampTo, cancelRamp: vi.fn(), setImmediate: vi.fn() },
+          })
+          return true
+        }
+        internal.engineState = state
+        useAudioStore.setState({ isPlaying, isShuffled: false })
+
+        await engine.activateClimate({
+          ...climate(['broken', 'good'], 'tavern'),
+          crossfadeDuration: 5,
+        })
+
+        expect(useAudioStore.getState().activeTrackId).toBe('good')
+        expect(rampTo).toHaveBeenCalledExactlyOnceWith(0.8, fadeSec)
+
+        vi.advanceTimersByTime(fadeSec * 1000 + 100)
+        expect(internal.engineState).toBe('playing')
+        expect(internal.activeChannelId).toBe('B')
+      },
+    )
   })
 })

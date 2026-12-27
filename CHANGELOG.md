@@ -11,6 +11,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Fade music in over the climate's crossfade duration when switching from an
   ambience-only climate; it always took one second, masking the outgoing ambience
+- Play the next track when a climate's first one fails to load from silence or
+  after an ambience-only climate; it used to start muted
 
 ### Changed
 
