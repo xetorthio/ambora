@@ -25,10 +25,17 @@ import {
 export const DEFAULT_PORT = 3000
 /** Consecutive ports tried, starting at DEFAULT_PORT, before giving up. */
 export const PORT_ATTEMPTS = 10
+/**
+ * Ports for the desktop window's own server. A range of its own, away from the
+ * ones development servers like, and stable so the window keeps its storage.
+ */
+const DESKTOP_HOST = '127.0.0.1'
+const DESKTOP_PORT = 47823
 /** Drop oversized remote messages (commands are tiny JSON). */
 const WS_MAX_PAYLOAD = 64 * 1024
 
 let httpServer: ReturnType<typeof createServer> | null = null
+let desktopServer: Server | null = null
 let wss: WebSocketServer | null = null
 let cachedState: RemoteFullState | null = null
 let mainWindow: BrowserWindow | null = null
@@ -149,7 +156,9 @@ function bind(server: Server, host: string, port: number): Promise<number> {
   return new Promise((resolve, reject) => {
     const onListening = (): void => {
       server.off('error', onError)
-      resolve(port)
+      // Port 0 asks the OS for any free port, so report the one it chose.
+      const address = server.address()
+      resolve(typeof address === 'object' && address ? address.port : port)
     }
     const onError = (error: NodeJS.ErrnoException): void => {
       server.off('listening', onListening)
@@ -162,7 +171,43 @@ function bind(server: Server, host: string, port: number): Promise<number> {
   })
 }
 
-/** Resolves with the port the server actually bound to. */
+/**
+ * Serve the desktop window its own page and resolve with the URL to load.
+ *
+ * The window needs an HTTP origin that YouTube accepts for embedding, and its
+ * preload trusts whatever that origin serves. So the address must be one only
+ * Ambora can answer: an exact loopback address rather than `localhost`, which
+ * also means ::1, and not the phone server's wildcard bind, which macOS lets
+ * another program shadow. Binding the exact address fails if it is taken.
+ */
+export async function startDesktopServer(rendererPath: string): Promise<string> {
+  const desktopApp = express()
+  desktopApp.disable('x-powered-by')
+
+  const server = createServer(desktopApp)
+  desktopApp.use((request, response, next) => {
+    const address = server.address()
+    const port = typeof address === 'object' && address ? address.port : 0
+    if (request.headers.host !== `${DESKTOP_HOST}:${port}`) {
+      response.sendStatus(403)
+      return
+    }
+    response.setHeader('X-Content-Type-Options', 'nosniff')
+    next()
+  })
+  desktopApp.use('/desktop', express.static(rendererPath))
+
+  // 0 last: any free port beats not opening at all.
+  const ports = [...Array.from({ length: PORT_ATTEMPTS }, (_, i) => DESKTOP_PORT + i), 0]
+  const port = await listenOnFirstFreePort(server, DESKTOP_HOST, ports)
+  desktopServer = server
+  server.on('error', (err) => {
+    console.error('[server] Desktop server error:', err)
+  })
+  return `http://${DESKTOP_HOST}:${port}/desktop/`
+}
+
+/** Resolves with the port the phone remote's server actually bound to. */
 export async function startServer(): Promise<number> {
   const expressApp = express()
   expressApp.disable('x-powered-by')
@@ -175,14 +220,6 @@ export async function startServer(): Promise<number> {
     response.setHeader('X-Content-Type-Options', 'nosniff')
     next()
   })
-
-  // In production, serve the renderer build at /desktop/ so the
-  // BrowserWindow can load from http://localhost:<port>/desktop/ and
-  // get a proper HTTP origin that YouTube accepts for embedding.
-  if (!is.dev) {
-    const rendererPath = join(__dirname, '../renderer')
-    expressApp.use('/desktop', express.static(rendererPath))
-  }
 
   // Serve phone remote static files
   const remotePath = is.dev ? join(__dirname, '../../remote') : join(app.getAppPath(), '../remote')
@@ -305,4 +342,7 @@ export function stopServer(): void {
 
   httpServer?.close()
   httpServer = null
+
+  desktopServer?.close()
+  desktopServer = null
 }
