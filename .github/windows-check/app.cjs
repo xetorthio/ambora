@@ -39,6 +39,9 @@ lib.seedCampaign(dataDir, 'WINDOWS CHECK', [
 async function run(app) {
   const port = await lib.serverPort(app)
   const page = await lib.desktopPage(DEBUG_PORT)
+  page.on('console', (message) => {
+    if (['error', 'warning'].includes(message.type())) app.log += `[window] ${message.text()}\n`
+  })
   await page.getByText('WINDOWS CHECK', { exact: true }).first().click()
 
   // Tap every signal the app creates: local tracks and the Windows-only
@@ -164,6 +167,14 @@ async function run(app) {
   activate('yt-a')
   await plays('YouTube plays', VIDEO_A)
   await page.screenshot({ path: path.join(scratch, 'youtube.png') })
+  console.log(
+    'info youtube',
+    JSON.stringify({
+      frames: page.frames().map((frame) => frame.url().slice(0, 80)),
+      notices: await page.locator('[data-sonner-toast]').allInnerTexts(),
+      playback,
+    }),
+  )
   const captures = await page.evaluate(() => window.__taps.captures)
   check('system audio capture opens', captures.at(-1)?.audioTracks > 0, captures)
   const loopback = await until(async () => (await peak('loopback')) > 0.001, 10_000)
@@ -199,6 +210,7 @@ async function main() {
   } finally {
     app.child.kill()
     fs.writeFileSync(path.join(scratch, 'app.log'), app.log)
+    console.log(`--- app log\n${app.log.slice(-6000)}\n---`)
   }
   lib.finish()
   process.exit()

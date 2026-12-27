@@ -57,9 +57,11 @@ jobs:
         with:
           name: windows-installer
           path: installer
-      - name: Start Windows audio
+      # The machine has no sound card, and Windows captures audio only from one.
+      - uses: LABSN/sound-ci-helpers@19599c3a177e6420c061a473b5aa63d1bc73c925 # v1.0.6
+      - name: Show audio devices
         run: |
-          Start-Service AudioEndpointBuilder, Audiosrv
+          Get-Service AudioEndpointBuilder, Audiosrv | Format-Table Name, Status
           Get-CimInstance Win32_SoundDevice | Format-Table Name, Status
       - name: Install
         run: |
