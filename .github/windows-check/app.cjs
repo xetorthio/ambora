@@ -1,4 +1,6 @@
 // Drives an Ambora build the way a phone does and measures what it plays.
+// It leaves YouTube out: GitHub's machines get "Sign in to confirm you're not a
+// bot" from YouTube in any browser, so nothing can play there.
 // Usage: node app.cjs <scratch dir> [executable]
 const fs = require('node:fs')
 const path = require('node:path')
@@ -14,8 +16,6 @@ const media = path.join(scratch, 'Música de prueba')
 const userData = path.join(scratch, 'userdata')
 const dataDir = path.join(userData, 'ambora-data')
 const DEBUG_PORT = 9333
-const VIDEO_A = 'aqz-KE-bpKQ'
-const VIDEO_B = 'eRsGyueVLvQ'
 
 fs.mkdirSync(media, { recursive: true })
 const local = (file, frequency) => {
@@ -24,16 +24,9 @@ const local = (file, frequency) => {
   execFileSync(ffmpeg, ['-loglevel', 'error', '-y', '-f', 'lavfi', '-i', source, localFilePath])
   return { source: 'local', localFilePath }
 }
-const youtube = (youtubeVideoId) => ({
-  source: 'youtube',
-  youtubeVideoId,
-  youtubeUrl: `https://www.youtube.com/watch?v=${youtubeVideoId}`,
-})
 const locals = ['mp3', 'm4a', 'flac', 'ogg', 'wav']
 lib.seedCampaign(dataDir, 'WINDOWS CHECK', [
   ...locals.map((ext, i) => ({ id: ext, track: local(`pista ${i + 1}.${ext}`, 330 + i * 110) })),
-  { id: 'yt-a', track: youtube(VIDEO_A) },
-  { id: 'yt-b', track: youtube(VIDEO_B) },
 ])
 
 async function run(app) {
@@ -47,12 +40,7 @@ async function run(app) {
   // Tap every signal the app creates: local tracks and the Windows-only
   // loopback capture that levels YouTube.
   await page.evaluate(() => {
-    window.__taps = { element: [], loopback: [], captures: [], playerErrors: [] }
-    window.addEventListener('message', ({ data }) => {
-      if (typeof data === 'string' && data.includes('"onError"')) {
-        window.__taps.playerErrors.push(JSON.parse(data).info)
-      }
-    })
+    window.__taps = { element: [], loopback: [] }
     const proto = AudioContext.prototype
     const tap = (method, list) => {
       const original = proto[method]
@@ -67,27 +55,15 @@ async function run(app) {
     }
     tap('createMediaElementSource', window.__taps.element)
     tap('createMediaStreamSource', window.__taps.loopback)
-    const devices = navigator.mediaDevices
-    const capture = devices.getDisplayMedia.bind(devices)
-    devices.getDisplayMedia = async (options) => {
-      try {
-        const stream = await capture(options)
-        window.__taps.captures.push({ audioTracks: stream.getAudioTracks().length })
-        return stream
-      } catch (error) {
-        window.__taps.captures.push({ error: String(error) })
-        throw error
-      }
-    }
   })
-  const peak = (kind) =>
-    page.evaluate((name) => {
-      const analyser = window.__taps[name].at(-1)
+  const peak = () =>
+    page.evaluate(() => {
+      const analyser = window.__taps.element.at(-1)
       if (!analyser) return null
       const samples = new Float32Array(4096)
       analyser.getFloatTimeDomainData(samples)
       return Number(Math.max(...samples).toFixed(4))
-    }, kind)
+    })
 
   console.log(
     'info',
@@ -128,10 +104,10 @@ async function run(app) {
   for (const ext of locals) {
     activate(ext)
     await wait(4000)
-    const level = await peak('element')
+    const level = await peak()
     check(`${ext} plays from the phone`, level > 0.02 && playback?.activeClimateId === ext, level)
   }
-  // The call the app makes to level YouTube, here against a tone of known sound.
+  // The Windows-only capture that levels YouTube, here against a tone of known sound.
   const captured = await page.evaluate(async () => {
     const context = new AudioContext()
     try {
@@ -158,113 +134,12 @@ async function run(app) {
   const analysed = await until(() => fs.existsSync(cache) && fs.statSync(cache).size > 10, 20_000)
   check('bundled ffmpeg measures loudness', analysed)
 
-  const videos = async () => {
-    const found = []
-    for (const frame of page.frames().filter((f) => /youtube\.com\/embed/.test(f.url()))) {
-      const state = await frame
-        .evaluate(() => {
-          const video = document.querySelector('video')
-          return {
-            id: location.pathname.split('/').pop(),
-            time: video && Number(video.currentTime.toFixed(1)),
-            paused: video?.paused,
-            bytes: video?.webkitAudioDecodedByteCount,
-            error: document.querySelector('.ytp-error')?.innerText?.slice(0, 160),
-          }
-        })
-        .catch(() => null)
-      if (state) found.push(state)
-    }
-    return found
-  }
-  const video = async (id) => (await videos()).filter((v) => v.id === id).at(-1)
-  const plays = async (name, id) => {
-    await until(async () => (await video(id))?.time > 0, 20_000)
-    const before = await video(id)
-    await wait(4000)
-    const after = await video(id)
-    check(name, after && after.time - before.time > 2.5 && after.bytes > before.bytes, {
-      before,
-      after,
-    })
-  }
-
-  activate('yt-a')
-  for (let i = 0; i < 12; i++) {
-    await wait(500)
-    const texts = []
-    for (const f of page.frames().slice(1))
-      texts.push(await f.evaluate(() => document.body?.innerText.slice(0, 300)).catch(String))
-    console.log(
-      'info sample',
-      i,
-      JSON.stringify([
-        await videos(),
-        texts,
-        await page.evaluate(() => window.__taps.playerErrors),
-      ]),
-    )
-  }
-  await plays('YouTube plays', VIDEO_A)
-  await page.screenshot({ path: path.join(scratch, 'youtube.png') })
-  console.log(
-    'info youtube',
-    JSON.stringify({
-      frames: page.frames().map((frame) => frame.url().slice(0, 80)),
-      notices: await page.locator('[data-sonner-toast]').allInnerTexts(),
-      playback,
-    }),
-  )
-  const captures = await page.evaluate(() => window.__taps.captures)
-  check('system audio capture opens', captures.at(-1)?.audioTracks > 0, captures)
-  const loopback = await until(async () => (await peak('loopback')) > 0.001, 10_000)
-  check('captured audio has signal', loopback, await peak('loopback'))
-  activate('yt-b')
-  await plays('switching YouTube climates', VIDEO_B)
-  send('play-pause')
-  await wait(5000)
-  const stopped = await video(VIDEO_B)
-  check('stop pauses YouTube', stopped?.paused, stopped)
-  send('play-pause')
-  await plays('YouTube resumes', VIDEO_B)
-  activate('mp3')
-  await wait(4000)
-  check('local track after YouTube', (await peak('element')) > 0.02, await peak('element'))
-
   await page.locator('[aria-haspopup=menu]').first().click()
   const items = await page.getByRole('menuitem').allInnerTexts()
   check('campaign menu opens', items.length === 4, items)
   await page.keyboard.press('Escape')
   await page.screenshot({ path: path.join(scratch, 'window.png') })
   phone.close()
-
-  const http = require('node:http')
-  const embed = http.createServer((q, r) =>
-    r
-      .setHeader('content-type', 'text/html')
-      .end(
-        `<iframe width=640 height=360 allow="autoplay" src="https://www.youtube.com/embed/${VIDEO_A}?autoplay=1&mute=1"></iframe>`,
-      ),
-  )
-  await new Promise((r) => embed.listen(8123, '127.0.0.1', r))
-  const { chromium } = require('@playwright/test')
-  const edge = await chromium.launch({ channel: 'msedge', headless: false })
-  const tab = await edge.newPage()
-  await tab.goto('http://127.0.0.1:8123/')
-  await wait(12000)
-  const frame = tab.frames().find((f) => /youtube/.test(f.url()))
-  console.log(
-    'info edge',
-    JSON.stringify(
-      await frame
-        .evaluate(() => ({
-          t: document.querySelector('video')?.currentTime,
-          text: document.body.innerText.slice(0, 400),
-        }))
-        .catch(String),
-    ),
-  )
-  await edge.close()
 }
 
 async function main() {
