@@ -7,13 +7,37 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.11.0] - 2026-12-30
+
+Scan the QR code again on every phone after updating: links and bookmarks from
+earlier versions no longer connect.
+
 ### Security
 
-- Pair the phone remote with a key carried by the QR code. Phones and bookmarks
-  from earlier versions need to scan the code once; the key is kept between
+- Pair the phone remote with a key carried by the QR code. The key is kept between
   launches, and a button next to the code creates a new one
 - Harden the local server, the desktop window, and campaign import
-- Serve the desktop window from its own local address, apart from the phone remote
+- Serve the desktop window from its own local address, apart from the phone remote.
+  The soundboard panel goes back to its default size once
+- Update Electron from 39 to 45, `ws`, and the other dependencies with known
+  vulnerabilities
+
+### Added
+
+- Climate cards on the desktop: play or stop from the card, switch ambient layers
+  for the session, reorder by dragging or with Alt+arrow keys, and duplicate a
+  climate
+- Phone remote: compact climate pads with an editable three-character code, and a
+  choice of 2 to 8 columns or automatic layout
+- List the connected phones in the QR panel
+- **Show in folder** for local tracks, ambient clips, and soundboard sounds
+- Count missing ambient clips in a climate card's missing-audio badge, and check
+  files as soon as a campaign opens
+
+### Changed
+
+- Require macOS 13 (Ventura) or later, because Electron dropped macOS 12. A Mac on
+  macOS 12 stays on its installed version instead of updating to one that won't open
 
 ### Fixed
 
@@ -21,16 +45,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   ambience-only climate; it always took one second, masking the outgoing ambience
 - Play the next track when a climate's first one fails to load from silence or
   after an ambience-only climate; it used to start muted
-
-### Changed
-
-- Require macOS 13 (Ventura) or later, because Electron dropped macOS 12. A Mac on
-  macOS 12 stays on its installed version instead of updating to one that won't open
-
-### Security
-
-- Update Electron from 39 to 45, `ws`, and the other dependencies with known
-  vulnerabilities
+- Release YouTube players after a minute of silence, instead of keeping every
+  played video in memory while Ambora is open
+- Stop during a crossfade, which was ignored until the crossfade ended
 
 ## [0.10.0] - 2026-10-13
 
