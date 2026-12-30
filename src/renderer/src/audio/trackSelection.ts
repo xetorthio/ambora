@@ -1,3 +1,5 @@
+import type { TrackPlayOrder } from '@/lib/types'
+
 /**
  * Pure track-selection helpers for the audio engine. Dependency-free (no DOM, no
  * AudioContext) so the shuffle and fallback logic can be unit-tested directly.
@@ -94,5 +96,67 @@ export class ShuffleBag {
       ;[arr[i], arr[j]] = [arr[j], arr[i]]
     }
     return arr
+  }
+}
+
+/** The order a climate actually plays in: its own, or the global shuffle setting. */
+export function resolvePlayOrder(
+  own: TrackPlayOrder | undefined,
+  isShuffled: boolean,
+): TrackPlayOrder {
+  return own ?? (isShuffled ? 'shuffle' : 'sequential')
+}
+
+/** Picks a climate's first and next track according to its play order. */
+export class TrackSelector {
+  private bag: ShuffleBag
+  private passDone = false
+
+  constructor(private rng: () => number = Math.random) {
+    this.bag = new ShuffleBag(rng)
+  }
+
+  /** True once `sequential-then-shuffle` has been through the list and is shuffling. */
+  get orderedPassDone(): boolean {
+    return this.passDone
+  }
+
+  reset(orderedPassDone = false): void {
+    this.bag.reset()
+    this.passDone = orderedPassDone
+  }
+
+  first(ids: readonly string[], order: TrackPlayOrder): number {
+    const inOrder = order === 'sequential' || order === 'sequential-then-shuffle'
+    if (inOrder || ids.length <= 1) return 0
+    return this.next(ids, new Set(), -1, order)
+  }
+
+  next(
+    ids: readonly string[],
+    failed: ReadonlySet<string>,
+    current: number,
+    order: TrackPlayOrder,
+  ): number {
+    if (ids.length <= 1) return nextSequentialIndex(current, ids, failed)
+
+    switch (order) {
+      case 'sequential':
+        return nextSequentialIndex(current, ids, failed)
+      case 'random': {
+        const eligible = eligibleIndices(ids, failed)
+        return eligible[Math.floor(this.rng() * eligible.length)]
+      }
+      case 'sequential-then-shuffle':
+        if (!this.passDone) {
+          const upcoming = ids.findIndex((id, index) => index > current && !failed.has(id))
+          if (upcoming !== -1) return upcoming
+          this.passDone = true
+        }
+        break
+      case 'shuffle':
+        break
+    }
+    return this.bag.next(ids, failed, current, trackOrderFingerprint(ids))
   }
 }

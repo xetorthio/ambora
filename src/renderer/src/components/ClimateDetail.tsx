@@ -30,11 +30,24 @@ import { useAudioStore } from '@/store/audioStore'
 import { useDiagnosticsStore } from '@/store/diagnosticsStore'
 import { useAudioEngine } from '@/hooks/useAudioEngine'
 import { probeLocalTrack } from '@/audio/probeTrack'
-import type { Campaign, Climate, Track } from '@/lib/types'
+import { cn } from '@/lib/utils'
+import type { Campaign, Climate, Track, TrackPlayOrder } from '@/lib/types'
 import { toast } from 'sonner'
 import { validateLocalAudioFile } from '@/lib/validateLocalAudio'
 import { TRACK_DRAG_TYPE } from '@/lib/reorderItems'
 import { normalizeRemoteLabel, remoteLabelFallback } from '../../../shared/remoteLabel'
+
+const PLAY_ORDERS: { value: TrackPlayOrder | undefined; label: string; hint: string }[] = [
+  { value: undefined, label: 'Default', hint: 'Follows the shuffle button in the player' },
+  { value: 'shuffle', label: 'Shuffle', hint: 'Every track plays once before any repeats' },
+  { value: 'random', label: 'Random', hint: 'Independent draw each time — may repeat' },
+  { value: 'sequential', label: 'In order', hint: 'Tracks play in list order' },
+  {
+    value: 'sequential-then-shuffle',
+    label: 'In order, then shuffle',
+    hint: 'Plays the list once in order, then shuffles',
+  },
+]
 
 interface ClimateDetailProps {
   climate: Climate
@@ -364,6 +377,38 @@ export function ClimateDetail({
                 Add Track
               </Button>
             </div>
+            {climate.tracks.length > 1 && (
+              <div className="mb-3 flex flex-wrap items-center gap-2">
+                <span className="text-[11px] font-semibold uppercase tracking-[0.06em] text-text-tertiary">
+                  Play order
+                </span>
+                <div
+                  role="group"
+                  aria-label="Play order"
+                  className="flex flex-wrap gap-1 rounded-md bg-surface-2 p-0.5"
+                >
+                  {PLAY_ORDERS.map((option) => (
+                    <button
+                      key={option.label}
+                      type="button"
+                      title={option.hint}
+                      aria-pressed={climate.playOrder === option.value}
+                      onClick={() =>
+                        updateClimate(campaignId, climate.id, { playOrder: option.value })
+                      }
+                      className={cn(
+                        'rounded px-2 py-1 text-[12px] transition-colors',
+                        climate.playOrder === option.value
+                          ? 'bg-surface-3 text-text-primary'
+                          : 'text-text-secondary hover:text-text-primary',
+                      )}
+                    >
+                      {option.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
             <div
               onDragOver={handleDragOver}
               onDragLeave={handleDragLeave}
