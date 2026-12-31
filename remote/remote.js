@@ -338,10 +338,51 @@
   var ambientLastTriggered = {}
   var ambientFlashTimers = {}
 
+  // ── Per-device View ──
+  // `?view=ambient,soundboard` limits this device to those sections. Unknown
+  // names are ignored, and a view with none left shows everything.
+  var VIEW_SECTIONS = ['climates', 'ambient', 'soundboard', 'player']
+  var view = { climates: true, ambient: true, soundboard: true, player: true }
+
+  function loadView() {
+    var requested = (new URLSearchParams(location.search).get('view') || '')
+      .toLowerCase()
+      .split(',')
+      .map(function (name) {
+        return name.trim()
+      })
+      .filter(function (name) {
+        return VIEW_SECTIONS.indexOf(name) !== -1
+      })
+    if (requested.length > 0) {
+      VIEW_SECTIONS.forEach(function (name) {
+        view[name] = requested.indexOf(name) !== -1
+      })
+    }
+    dom.app.classList.toggle('no-climates', !view.climates)
+    dom.app.classList.toggle('no-player', !view.player)
+  }
+
+  function renderViewEmpty() {
+    // The grid has its own empty message, and a player-only view is never empty.
+    var isEmpty =
+      !view.climates &&
+      (view.ambient || view.soundboard) &&
+      dom.ambient.hidden &&
+      dom.soundboard.hidden
+    dom.viewEmpty.hidden = !isEmpty
+    if (!isEmpty) return
+    if (!view.soundboard) dom.viewEmpty.textContent = 'No ambient layers in this climate'
+    else if (!view.ambient) dom.viewEmpty.textContent = 'No sounds in this campaign'
+    else dom.viewEmpty.textContent = 'No ambient layers or sounds to show'
+  }
+
   // ── DOM Cache ──
   var dom = {}
 
   function cacheDom() {
+    dom.app = document.getElementById('app')
+    dom.viewEmpty = document.getElementById('view-empty')
     dom.campaignName = document.getElementById('campaign-name')
     dom.connectionDot = document.getElementById('connection-dot')
     dom.gridDensity = document.getElementById('grid-density')
@@ -754,7 +795,7 @@
   // ── Ambient Drawer ──
   function getAmbientLayers() {
     var climate = getActiveClimate()
-    if (!climate || !climate.ambientLayers) return []
+    if (!view.ambient || !climate || !climate.ambientLayers) return []
     return climate.ambientLayers.slice().sort(function (a, b) {
       return a.order - b.order
     })
@@ -779,7 +820,8 @@
 
   function setAmbientOpen(open) {
     ambientOpen = open
-    dom.ambientPanel.hidden = !open
+    // Without the climate grid the panels are the page, so they stay open.
+    dom.ambientPanel.hidden = !open && view.climates
     dom.toolAmbient.classList.toggle('active', open)
     dom.toolAmbient.setAttribute('aria-expanded', open ? 'true' : 'false')
     try {
@@ -791,6 +833,7 @@
 
   function updateToolBarVisibility() {
     dom.toolBar.hidden = dom.toolAmbient.hidden && dom.toolSoundboard.hidden
+    renderViewEmpty()
   }
 
   function renderAmbient() {
@@ -836,7 +879,7 @@
 
   function getSoundboardSounds() {
     var campaign = getActiveCampaign()
-    if (!campaign || !campaign.soundboard) return []
+    if (!view.soundboard || !campaign || !campaign.soundboard) return []
     return campaign.soundboard
       .filter(function (sound) {
         return !!sound.icon || !!sound.shortcutKey
@@ -894,7 +937,7 @@
 
   function setSoundboardOpen(open) {
     soundboardOpen = open
-    dom.soundboardList.hidden = !open
+    dom.soundboardList.hidden = !open && view.climates
     dom.toolSoundboard.classList.toggle('active', open)
     dom.toolSoundboard.setAttribute('aria-expanded', open ? 'true' : 'false')
     try {
@@ -1204,7 +1247,8 @@
 
     // Play/pause
     dom.btnPlayPause.addEventListener('click', function () {
-      send({ type: 'play-pause' })
+      // Explicit, so two remotes tapping at once can't undo each other.
+      send({ type: state.playback.isPlaying ? 'pause' : 'play' })
     })
 
     // Skip
@@ -1376,6 +1420,7 @@
   // ── Init ──
   document.addEventListener('DOMContentLoaded', function () {
     cacheDom()
+    loadView()
 
     // Set initial icons
     dom.btnPlayPause.innerHTML = icon('Play', 22)

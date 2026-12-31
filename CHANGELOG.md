@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Remote protocol: `stop-climate`, `play`, `pause`, `stop-sound` and
+  `set-sound-volume`, for a MIDI or OSC bridge. The protocol is documented in
+  `docs/REMOTE-PROTOCOL.md`
+- Phone remote: add `?view=` to the address to show only some sections on a device,
+  such as `?view=ambient,soundboard` on a second phone
+
+### Fixed
+
+- Stopping while the next track is still loading now stops, instead of playing
+  once it loads
+
 ## [0.11.0] - 2026-12-30
 
 Scan the QR code again on every phone after updating: links and bookmarks from

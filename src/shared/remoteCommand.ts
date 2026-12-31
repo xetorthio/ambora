@@ -2,6 +2,9 @@ import type { RemoteCommand } from './types'
 
 const REMOTE_COMMAND_TYPES = new Set<RemoteCommand['type']>([
   'activate-climate',
+  'stop-climate',
+  'play',
+  'pause',
   'play-pause',
   'skip-track',
   'set-volume',
@@ -10,6 +13,8 @@ const REMOTE_COMMAND_TYPES = new Set<RemoteCommand['type']>([
   'set-layer-volume',
   'trigger-layer',
   'trigger-soundboard',
+  'stop-sound',
+  'set-sound-volume',
 ])
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -34,14 +39,17 @@ export function parseRemoteCommand(raw: unknown): RemoteCommand | null {
   if (!REMOTE_COMMAND_TYPES.has(raw.type as RemoteCommand['type'])) return null
 
   switch (raw.type) {
+    case 'play':
+    case 'pause':
     case 'play-pause':
     case 'skip-track':
     case 'toggle-shuffle':
       return { type: raw.type }
 
-    case 'activate-climate': {
+    case 'activate-climate':
+    case 'stop-climate': {
       if (!isRecord(raw.payload) || !isNonEmptyString(raw.payload.climateId)) return null
-      return { type: 'activate-climate', payload: { climateId: raw.payload.climateId } }
+      return { type: raw.type, payload: { climateId: raw.payload.climateId } }
     }
 
     case 'set-volume': {
@@ -75,9 +83,20 @@ export function parseRemoteCommand(raw: unknown): RemoteCommand | null {
       return { type: 'trigger-layer', payload: { layerId: raw.payload.layerId } }
     }
 
-    case 'trigger-soundboard': {
+    case 'trigger-soundboard':
+    case 'stop-sound': {
       if (!isRecord(raw.payload) || !isNonEmptyString(raw.payload.soundId)) return null
-      return { type: 'trigger-soundboard', payload: { soundId: raw.payload.soundId } }
+      return { type: raw.type, payload: { soundId: raw.payload.soundId } }
+    }
+
+    case 'set-sound-volume': {
+      if (!isRecord(raw.payload) || !isNonEmptyString(raw.payload.soundId)) return null
+      const volume = clampVolume(raw.payload.volume)
+      if (volume === null) return null
+      return {
+        type: 'set-sound-volume',
+        payload: { soundId: raw.payload.soundId, volume },
+      }
     }
 
     default:

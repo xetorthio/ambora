@@ -129,11 +129,14 @@ export class AudioEngine {
   private youtubeAGC = new YouTubeAGC()
   private positionInterval: ReturnType<typeof setInterval> | null = null
   private autoAdvancing = false
+  /** A pause that arrived while a track was loading; it takes over once it has. */
+  private pauseWhenLoaded = false
   // Tracks that failed to load/play this climate session, so selection skips them
   // instead of repeatedly landing on them. Cleared on (re)activation and goIdle.
   private failedTrackIds = new Set<string>()
   private shuffleBag = new ShuffleBag()
   private ambient = AmbientEngine.getInstance()
+  private ambientPauseTimer: ReturnType<typeof setTimeout> | null = null
   private silenceReleaseTimer: ReturnType<typeof setTimeout> | null = null
   private releasedTrack: ReleasedTrack | null = null
   /** In-flight main-process LUFS job id — cancelled when the channel advances. */
@@ -725,6 +728,7 @@ export class AudioEngine {
             onFadeComplete,
           )
         }
+        this.applyPendingPause()
         return
       }
 
@@ -753,6 +757,7 @@ export class AudioEngine {
     // track fails, and clipping a looping layer to silence is audible.
     this.ambient.stop(0.3)
     this.autoAdvancing = false
+    this.pauseWhenLoaded = false
     this.crossfadeManager.cancelAll()
     if (this.channelA) this.disposeChannel(this.channelA)
     if (this.channelB) this.disposeChannel(this.channelB)
@@ -776,6 +781,12 @@ export class AudioEngine {
 
   async activateClimate(climate: Climate, startTrackId?: string): Promise<void> {
     const storeState = useAudioStore.getState()
+
+    // Choosing a climate that is still loading but was told to pause: keep it.
+    if (!startTrackId && this.pauseWhenLoaded && storeState.activeClimateId === climate.id) {
+      this.cancelPendingPause()
+      return
+    }
 
     // Every climate entry point uses this method (desktop cards and the
     // phone remote). Re-selecting the active climate after it was stopped is
@@ -822,6 +833,7 @@ export class AudioEngine {
     const supersedesActivation = this.isActivationLoading
     const mySeq = ++this.activationSeq
     this.isActivationLoading = true
+    this.pauseWhenLoaded = false
     this.updateStore({ isTrackLoading: true })
 
     this.ensureContext()
@@ -940,6 +952,7 @@ export class AudioEngine {
             }
           },
         )
+        this.applyPendingPause()
       } else {
         // Try next tracks
         await this.advanceToTrack(startTrackIndex + 1, fadeInSec)
@@ -1021,6 +1034,7 @@ export class AudioEngine {
             }
           },
         )
+        this.applyPendingPause()
       } else {
         await this.advanceToTrack(startTrackIndex + 1)
       }
@@ -1035,6 +1049,7 @@ export class AudioEngine {
   private activateAmbientOnly(climate: Climate): void {
     const mySeq = ++this.activationSeq
     this.isActivationLoading = false
+    this.pauseWhenLoaded = false
     this.updateStore({ isTrackLoading: false })
     this.ensureContext()
 
@@ -1169,7 +1184,49 @@ export class AudioEngine {
     }
   }
 
+  /**
+   * Fading now would be undone when the load finishes and starts its crossfade,
+   * so silence what is audible and let the pause take over from there.
+   */
+  private pauseOnceLoaded(): void {
+    if (this.pauseWhenLoaded) return
+    this.pauseWhenLoaded = true
+    this.updateStore({ isFadingToSilence: true })
+    this.ambient.fadeOut(FADE_TO_SILENCE_DURATION)
+    this.fadeOutgoingWhileLoading(0, FADE_TO_SILENCE_DURATION)
+  }
+
+  private cancelPendingPause(): void {
+    this.pauseWhenLoaded = false
+    this.updateStore({ isFadingToSilence: false })
+    this.ambient.fadeIn(FADE_IN_DURATION)
+    this.fadeOutgoingWhileLoading(this.getVolume01(), FADE_IN_DURATION)
+  }
+
+  private applyPendingPause(): void {
+    if (!this.pauseWhenLoaded) return
+    this.pauseWhenLoaded = false
+    this.startFadeToSilence()
+  }
+
+  /** The track still audible while its replacement loads, if there is one. */
+  private fadeOutgoingWhileLoading(target: number, durationSec: number): void {
+    if (this.engineState !== 'playing') return
+    const { id, volumeController } = this.getActiveChannel()
+    if (volumeController) {
+      this.crossfadeManager.fadeChannel(id, volumeController, target, durationSec)
+    }
+  }
+
   fadeToSilence(): void {
+    if (this.isActivationLoading || this.autoAdvancing) {
+      this.pauseOnceLoaded()
+      return
+    }
+    this.startFadeToSilence()
+  }
+
+  private startFadeToSilence(): void {
     if (this.engineState === 'ambient') {
       this.fadeAmbientOnlyToSilence()
       return
@@ -1295,6 +1352,7 @@ export class AudioEngine {
     this.engineState = 'playing'
     if (track.source === 'youtube') this.startYouTubeAGC(channel)
     this.fadeInActiveChannel(channel, climate.id)
+    this.applyPendingPause()
   }
 
   private fadeInActiveChannel(channel: Channel, climateId: string): void {
@@ -1320,7 +1378,7 @@ export class AudioEngine {
    */
   private fadeAmbientOnlyToSilence(): void {
     const store = useAudioStore.getState()
-    if (!store.isPlaying) return
+    if (!store.isPlaying || store.isFadingToSilence) return
 
     const mySeq = this.activationSeq
     this.updateStore({ isFadingToSilence: true })
@@ -1336,7 +1394,8 @@ export class AudioEngine {
     }
 
     this.ambient.fadeOut(FADE_TO_SILENCE_DURATION)
-    setTimeout(() => {
+    this.ambientPauseTimer = setTimeout(() => {
+      this.ambientPauseTimer = null
       if (this.activationSeq !== mySeq) return
       this.updateStore({ isPlaying: false, isFadingToSilence: false })
       useAudioStore.getState().clearAllFadeAnimations()
@@ -1344,10 +1403,20 @@ export class AudioEngine {
   }
 
   resume(): void {
+    if (this.pauseWhenLoaded) {
+      this.cancelPendingPause()
+      return
+    }
+
     const store = useAudioStore.getState()
-    if (!store.activeClimateId || store.isPlaying) return
+    if (!store.activeClimateId) return
+    // Playing on its way to silence can still be brought back.
+    if (store.isPlaying && !store.isFadingToSilence) return
 
     if (this.engineState === 'ambient') {
+      // A fade-out in progress would otherwise still end by marking the scene stopped.
+      if (this.ambientPauseTimer !== null) clearTimeout(this.ambientPauseTimer)
+      this.ambientPauseTimer = null
       this.ensureContext()
       this.updateStore({ isPlaying: true, isFadingToSilence: false })
       store.clearAllFadeAnimations()
@@ -1369,6 +1438,14 @@ export class AudioEngine {
 
     const channel = this.getActiveChannel()
     if (!channel.player) return
+
+    // Paused mid-crossfade, then resumed before silence: the track being left
+    // behind would otherwise keep running unheard.
+    const other = this.getChannel(this.getInactiveChannelId())
+    if (other.player) {
+      this.crossfadeManager.cancelFade(other.id)
+      this.disposeChannel(other)
+    }
 
     this.ensureContext()
     channel.player.play()
@@ -1470,6 +1547,7 @@ export class AudioEngine {
     this.cancelActiveLufs()
     this.stopPositionMonitor()
     this.autoAdvancing = false
+    this.pauseWhenLoaded = false
     this.crossfadeManager.cancelAll()
     if (this.channelA) this.disposeChannel(this.channelA)
     if (this.channelB) this.disposeChannel(this.channelB)

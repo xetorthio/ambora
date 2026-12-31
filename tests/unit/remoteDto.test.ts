@@ -16,6 +16,7 @@ const playback: PlaybackState = {
   isShuffled: false,
   fadeAnimations: [],
   ambientRuntime: {},
+  soundVolumes: {},
 }
 
 const campaignWithPaths: Campaign = {
@@ -128,6 +129,7 @@ describe('toRemoteCampaigns', () => {
             shortcutKey: 't',
             icon: 'CloudLightning',
             iconColor: '#7B93F5',
+            volume: 70,
             order: 0,
           },
         ],

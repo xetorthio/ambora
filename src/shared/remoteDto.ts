@@ -30,6 +30,7 @@ function toRemoteSound(
     shortcutKey: sound.shortcutKey,
     icon: sound.icon,
     iconColor: sound.iconColor,
+    volume: sound.volume,
     order: sound.order,
     ...(unavailableIds.has(sound.id) ? { unavailable: true } : {}),
   }

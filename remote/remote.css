@@ -54,6 +54,50 @@ button {
   height: 100dvh;
 }
 
+/* ── Per-device Views (?view=) ── */
+.view-empty {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  color: var(--text-secondary);
+  font-size: 15px;
+  text-align: center;
+}
+
+#app.no-climates .climate-grid,
+#app.no-climates .header__settings,
+#app.no-climates .tool-bar,
+#app.no-player .now-playing,
+#app.no-player .controls,
+.view-empty[hidden],
+.ambient[hidden] {
+  display: none;
+}
+
+/* Without the grid there is room to spare, so the panels take it. */
+#app.no-climates .ambient,
+#app.no-climates .soundboard {
+  flex: 1 1 0;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+#app.no-climates .ambient__panel,
+#app.no-climates .soundboard__list {
+  max-height: none;
+}
+
+#app.no-climates .now-playing {
+  margin-top: auto;
+}
+
+/* The controls bar normally covers this inset. */
+#app.no-player {
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+
 /* ── Header ── */
 .header {
   display: flex;
