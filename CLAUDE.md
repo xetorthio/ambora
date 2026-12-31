@@ -63,6 +63,7 @@ docs/              → Architecture docs
 - Components: PascalCase files (`ClimateGrid.tsx`). Utilities: camelCase (`campaignStore.ts`)
 - Functional components with hooks only, no class components
 - All new components need TypeScript strict types — no `any`
+- New UI text goes through `t()` with a key in every `remote/locales/<language>/` catalog: `desktop.json` for the app, `remote.json` for the phone
 - shadcn components: install via `npx shadcn@latest add <name>`, never edit `components/ui/` directly
 - Tailwind v4: use `@import "tailwindcss"` and `@theme inline` for config. No `tailwind.config.js`
 - Inter Variable font loaded via `@fontsource-variable/inter` (offline, no CDN)

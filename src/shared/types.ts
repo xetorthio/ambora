@@ -1,3 +1,5 @@
+import type { Language } from './preferences'
+
 export interface Campaign {
   id: string
   name: string
@@ -279,6 +281,8 @@ export interface PlaybackState {
 }
 
 export interface RemoteFullState {
+  /** The desktop's language; the phone follows it. */
+  language: Language
   campaigns: RemoteCampaign[]
   activeCampaignId: string | null
   playback: PlaybackState

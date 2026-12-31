@@ -1,0 +1,24 @@
+{
+  "connection": {
+    "disconnected": "Disconnesso",
+    "reconnecting": "Tentativo di riconnessione...",
+    "scan": "Scansiona il codice QR",
+    "notPaired": "Questo telefono non è associato. Scansiona il codice in Ambora sul computer."
+  },
+  "campaign": {
+    "none": "Nessuna campagna selezionata",
+    "empty": "Ancora nessun clima"
+  },
+  "nowPlaying": {
+    "none": "Nessuna traccia in riproduzione",
+    "ambienceOnly": "Solo ambiente"
+  },
+  "grid": {
+    "settings": "Impostazioni della griglia",
+    "columns": "Colonne della griglia"
+  },
+  "soundboard": {
+    "open_one": "Apri effetti sonori, {{count}} suono",
+    "open_other": "Apri effetti sonori, {{count}} suoni"
+  }
+}

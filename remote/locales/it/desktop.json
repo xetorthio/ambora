@@ -1,0 +1,34 @@
+{
+  "preferences": {
+    "title": "Preferenze",
+    "description": "Valgono per tutte le campagne.",
+    "saveFailed": "Impossibile salvare le preferenze",
+    "language": {
+      "label": "Lingua",
+      "description": "Usata qui e sul telecomando del telefono."
+    }
+  },
+  "campaigns": {
+    "heading": "Campagne",
+    "new": "Nuova campagna",
+    "import": "Importa campagna",
+    "loading": "Caricamento della campagna…",
+    "none": {
+      "title": "Nessuna campagna selezionata",
+      "description": "Seleziona una campagna dalla barra laterale o creane una nuova."
+    },
+    "climateCount_one": "{{count}} clima",
+    "climateCount_other": "{{count}} climi",
+    "trackCount_one": "{{count}} traccia",
+    "trackCount_other": "{{count}} tracce"
+  },
+  "connection": {
+    "heading": "Collega telefono",
+    "loading": "Caricamento dei dati del server...",
+    "qrAlt": "Codice QR per il telecomando del telefono",
+    "disconnected": "Disconnesso",
+    "renew": "Crea un nuovo codice e scollega tutti i telefoni",
+    "renewed": "Nuovo codice pronto. Scansionalo di nuovo su ogni telefono.",
+    "renewFailed": "Impossibile creare un nuovo codice"
+  }
+}

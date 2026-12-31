@@ -12,6 +12,7 @@ import type {
   RemoteClientInfo,
 } from '../shared/types'
 import type { AudioProbeResult, LufsAnalyzeResult } from '../shared/audioTools'
+import type { Preferences } from '../shared/preferences'
 
 type DebugLogRecord = {
   timestamp: string
@@ -27,6 +28,9 @@ const api = {
   saveCampaigns: (campaigns: Campaign[]): void => {
     ipcRenderer.send('data:save-campaigns', campaigns)
   },
+  getPreferences: (): Promise<Preferences> => ipcRenderer.invoke('preferences:get'),
+  savePreferences: (patch: Partial<Preferences>): Promise<Preferences> =>
+    ipcRenderer.invoke('preferences:save', patch),
   getPathForFile: (file: File): string => webUtils.getPathForFile(file),
   registerAudioPath: (filePath: string): Promise<string> =>
     ipcRenderer.invoke('audio:register-path', filePath),
