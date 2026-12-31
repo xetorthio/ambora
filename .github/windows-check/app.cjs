@@ -6,6 +6,7 @@ const fs = require('node:fs')
 const path = require('node:path')
 const { execFileSync } = require('node:child_process')
 const ffmpeg = require('ffmpeg-static')
+const { getCurrentFuseWire, FuseV1Options } = require('@electron/fuses')
 const lib = require('./lib.cjs')
 const { check, until, wait } = lib
 
@@ -28,6 +29,23 @@ const locals = ['mp3', 'm4a', 'flac', 'ogg', 'wav']
 lib.seedCampaign(dataDir, 'WINDOWS CHECK', [
   ...locals.map((ext, i) => ({ id: ext, track: local(`pista ${i + 1}.${ext}`, 330 + i * 110) })),
 ])
+
+async function checkFuses() {
+  const wire = await getCurrentFuseWire(exe)
+  const expected = {
+    RunAsNode: false,
+    EnableNodeOptionsEnvironmentVariable: false,
+    EnableNodeCliInspectArguments: false,
+    EnableEmbeddedAsarIntegrityValidation: true,
+    OnlyLoadAppFromAsar: true,
+    GrantFileProtocolExtraPrivileges: false,
+  }
+  // A fuse reads as the character code of '0' or '1'.
+  const wrong = Object.keys(expected).filter(
+    (name) => String.fromCharCode(wire[FuseV1Options[name]]) !== (expected[name] ? '1' : '0'),
+  )
+  check('debugging switches are off in the executable', wrong.length === 0, wrong)
+}
 
 async function run(app) {
   const port = await lib.serverPort(app)
@@ -127,6 +145,14 @@ async function run(app) {
   })
   check('system audio capture hears the app', captured.peak > 0.01, captured)
 
+  const microphone = await page.evaluate(() =>
+    navigator.mediaDevices.getUserMedia({ audio: true }).then(
+      () => 'granted',
+      (error) => error.name,
+    ),
+  )
+  check('microphone is refused', microphone === 'NotAllowedError', microphone)
+
   send('play-pause')
   check('phone stops the music', await until(() => playback?.isPlaying === false, 5000))
 
@@ -147,6 +173,7 @@ async function main() {
   if (process.platform === 'linux') flags.push('--no-sandbox')
   const app = lib.launch(exe, flags)
   try {
+    await checkFuses()
     await run(app)
   } catch (error) {
     check('ran to the end', false, error.stack)

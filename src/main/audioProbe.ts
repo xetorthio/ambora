@@ -10,7 +10,7 @@
  */
 
 import { spawn } from 'node:child_process'
-import type { AudioProbeResult } from '../shared/audioTools'
+import { PROBE_TIMEOUT_MS, type AudioProbeResult } from '../shared/audioTools'
 import { getFfmpegPath } from './ffmpegPaths'
 
 /** Codecs Chromium is expected to play via local-audio:// for music/ambient. */
@@ -129,8 +129,21 @@ function runFfmpegProbe(filePath: string): Promise<FfmpegProbeInfo> {
       stderr += c
     })
     child.stdout.resume()
-    child.on('error', reject)
+    let timedOut = false
+    const timer = setTimeout(() => {
+      timedOut = true
+      child.kill('SIGKILL')
+    }, PROBE_TIMEOUT_MS)
+    child.on('error', (error) => {
+      clearTimeout(timer)
+      reject(error)
+    })
     child.on('close', () => {
+      clearTimeout(timer)
+      if (timedOut) {
+        reject(new Error('ffmpeg took too long to read it'))
+        return
+      }
       // ffmpeg often exits non-zero when probing; stderr still has the metadata.
       if (/Invalid data found|No such file|Permission denied|Error opening/i.test(stderr)) {
         reject(new Error(stderr.trim().split('\n').pop() || 'ffmpeg could not open file'))

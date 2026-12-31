@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Security
+
+- Harden the packaged app: turn off Electron's debugging switches, run the window in
+  a sandbox, and refuse browser permissions Ambora doesn't use
+- Stop ffmpeg when a file takes too long to read
+
 ### Added
 
 - **Preferences**, opened from the sidebar, with a language setting for the desktop

@@ -1,5 +1,4 @@
 import { contextBridge, ipcRenderer, webUtils } from 'electron'
-import { randomUUID } from 'node:crypto'
 import type {
   Campaign,
   LoadCampaignsResult,
@@ -58,7 +57,7 @@ const api = {
     campaign: Campaign,
     onProgress: (progress: CollectMediaProgress) => void,
   ): Promise<CollectCampaignMediaResult> => {
-    const requestId = randomUUID()
+    const requestId = crypto.randomUUID()
     const handler = (
       _event: Electron.IpcRendererEvent,
       message: { requestId: string; progress: CollectMediaProgress },

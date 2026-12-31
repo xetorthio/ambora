@@ -6,7 +6,11 @@
  */
 
 import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process'
-import { LUFS_ANALYSIS_SECONDS, type LufsAnalyzeResult } from '../shared/audioTools'
+import {
+  LUFS_ANALYSIS_SECONDS,
+  LUFS_TIMEOUT_MS,
+  type LufsAnalyzeResult,
+} from '../shared/audioTools'
 import { getFfmpegPath } from './ffmpegPaths'
 
 /** Exported for unit tests — parses ebur128 Summary "I:" line from stderr. */
@@ -112,15 +116,29 @@ function runJob(job: Job): void {
   // Drain stdout so the pipe never blocks.
   child.stdout.resume()
 
+  let timedOut = false
+  const timer = setTimeout(() => {
+    timedOut = true
+    child.kill('SIGKILL')
+  }, LUFS_TIMEOUT_MS)
+
   child.on('error', (error) => {
+    clearTimeout(timer)
     if (active === job) active = null
     settle(job, { ok: false, reason: error.message })
     pump()
   })
 
   child.on('close', (code, signal) => {
+    clearTimeout(timer)
     if (active === job) active = null
     job.child = null
+
+    if (timedOut && !job.cancelled) {
+      settle(job, { ok: false, reason: 'ffmpeg took too long to analyse this file' })
+      pump()
+      return
+    }
 
     if (job.cancelled || signal === 'SIGTERM' || signal === 'SIGKILL') {
       settle(job, { ok: false, reason: 'cancelled', cancelled: true })
