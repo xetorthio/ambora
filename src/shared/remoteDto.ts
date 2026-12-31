@@ -65,6 +65,7 @@ function toRemoteClimate(climate: Climate): RemoteClimate {
     order: climate.order,
     tracks: climate.tracks.map(toRemoteTrack),
   }
+  if (climate.playOrder) remote.hasOwnPlayOrder = true
   if (climate.ambientLayers && climate.ambientLayers.length > 0) {
     remote.ambientLayers = climate.ambientLayers.map(toRemoteAmbientLayer)
   }

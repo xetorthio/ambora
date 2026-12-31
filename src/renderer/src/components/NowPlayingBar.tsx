@@ -29,6 +29,7 @@ export function NowPlayingBar(): React.JSX.Element {
   let trackTitle: string | null = null
   let trackDuration: number | undefined
   let hasTracks = false
+  let hasOwnPlayOrder = false
 
   if (activeClimateId) {
     for (const campaign of campaigns) {
@@ -37,6 +38,7 @@ export function NowPlayingBar(): React.JSX.Element {
         climateName = climate.name
         climateColor = climate.color
         hasTracks = climate.tracks.length > 0
+        hasOwnPlayOrder = climate.playOrder !== undefined
         if (activeTrackId) {
           const track = climate.tracks.find((t) => t.id === activeTrackId)
           if (track) {
@@ -144,11 +146,20 @@ export function NowPlayingBar(): React.JSX.Element {
         >
           <SkipForward className="size-[18px]" />
         </Button>
-        <Button variant="ghost" size="icon-sm" onClick={toggleShuffle}>
-          <Shuffle
-            className={`size-[18px] ${isShuffled ? 'text-accent' : 'text-text-secondary'}`}
-          />
-        </Button>
+        <span title={hasOwnPlayOrder ? 'This climate sets its own play order' : 'Shuffle'}>
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            aria-label="Shuffle"
+            aria-pressed={isShuffled}
+            disabled={hasOwnPlayOrder}
+            onClick={toggleShuffle}
+          >
+            <Shuffle
+              className={`size-[18px] ${isShuffled && !hasOwnPlayOrder ? 'text-accent' : 'text-text-secondary'}`}
+            />
+          </Button>
+        </span>
         <div className="flex items-center gap-2">
           <Button variant="ghost" size="icon-sm" onClick={handleMuteToggle}>
             <VolumeIcon className="size-4 text-text-secondary" />

@@ -12,6 +12,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Preferences**, opened from the sidebar, with a language setting for the desktop
   and the phone remote: English, Spanish, or Italian. Only part of the text is
   translated so far
+- Per-climate play order: shuffle, random, in order, or in order once and then
+  shuffle. A climate without its own order keeps following the global shuffle
+  button. Campaigns exported from this version can't be imported in earlier ones
 
 ## [0.11.0] - 2026-12-30
 

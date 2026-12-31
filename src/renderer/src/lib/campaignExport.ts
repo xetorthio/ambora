@@ -5,6 +5,7 @@ import type {
   Climate,
   SoundboardSound,
   Track,
+  TrackPlayOrder,
 } from '@/lib/types'
 import type {
   AmboraExportFile,
@@ -41,6 +42,15 @@ function clampDelay(value: unknown, fallback: number): number {
 
 /** The ID becomes part of an embed URL, so nothing that could alter the path. */
 const YOUTUBE_ID_RE = /^[\w-]{1,64}$/
+
+function normalizePlayOrder(value: unknown): TrackPlayOrder | undefined {
+  return value === 'shuffle' ||
+    value === 'random' ||
+    value === 'sequential' ||
+    value === 'sequential-then-shuffle'
+    ? value
+    : undefined
+}
 
 function normalizeShortcutKey(value: unknown): string | undefined {
   if (typeof value !== 'string') return undefined
@@ -91,6 +101,7 @@ function exportClimate(climate: Climate): ExportedClimate {
     tracks: climate.tracks.map(exportTrack),
   }
   if (climate.remoteLabel) exported.remoteLabel = climate.remoteLabel
+  if (climate.playOrder) exported.playOrder = climate.playOrder
   const layers = climate.ambientLayers ?? []
   if (layers.length > 0) {
     exported.ambientLayers = layers.map(exportAmbientLayer)
@@ -279,6 +290,8 @@ export function deserializeCampaignFromImport(raw: string): ImportResult {
         )
       }
 
+      const playOrder = normalizePlayOrder(cl.playOrder)
+
       climates.push({
         id: crypto.randomUUID(),
         name: typeof cl.name === 'string' ? cl.name : 'Untitled Climate',
@@ -294,6 +307,7 @@ export function deserializeCampaignFromImport(raw: string): ImportResult {
           DEFAULTS.maxCrossfade,
           DEFAULTS.crossfadeDuration,
         ),
+        ...(playOrder ? { playOrder } : {}),
         tracks,
         ...(ambientLayers.length > 0 ? { ambientLayers } : {}),
       })

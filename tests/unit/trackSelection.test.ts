@@ -2,8 +2,10 @@ import { describe, it, expect } from 'vitest'
 import {
   eligibleIndices,
   nextSequentialIndex,
+  resolvePlayOrder,
   ShuffleBag,
   trackOrderFingerprint,
+  TrackSelector,
 } from '../../src/renderer/src/audio/trackSelection'
 
 const ids = (n: number): string[] => Array.from({ length: n }, (_, i) => `t${i}`)
@@ -87,5 +89,70 @@ describe('ShuffleBag', () => {
 
     expect(bag.next(original, new Set(), -1, trackOrderFingerprint(original))).toBe(0)
     expect(bag.next(reordered, new Set(), -1, trackOrderFingerprint(reordered))).toBe(0)
+  })
+})
+
+describe('resolvePlayOrder', () => {
+  it('follows the global shuffle setting unless the climate has its own order', () => {
+    expect(resolvePlayOrder(undefined, true)).toBe('shuffle')
+    expect(resolvePlayOrder(undefined, false)).toBe('sequential')
+    expect(resolvePlayOrder('sequential', true)).toBe('sequential')
+    expect(resolvePlayOrder('shuffle', false)).toBe('shuffle')
+  })
+})
+
+describe('TrackSelector', () => {
+  const none = new Set<string>()
+
+  it('plays in order and wraps', () => {
+    const selector = new TrackSelector()
+    expect(selector.first(ids(3), 'sequential')).toBe(0)
+    expect(selector.next(ids(3), none, 0, 'sequential')).toBe(1)
+    expect(selector.next(ids(3), none, 2, 'sequential')).toBe(0)
+  })
+
+  it('draws random tracks independently, skipping failed ones', () => {
+    const selector = new TrackSelector(seeded([0, 0, 0.99]))
+    const failed = new Set(['t0'])
+    expect(selector.next(ids(3), failed, 1, 'random')).toBe(1)
+    expect(selector.next(ids(3), failed, 1, 'random')).toBe(1)
+    expect(selector.next(ids(3), failed, 1, 'random')).toBe(2)
+  })
+
+  it('goes through the list once, then shuffles without repeating the last track', () => {
+    const selector = new TrackSelector()
+    const n = 4
+    let current = selector.first(ids(n), 'sequential-then-shuffle')
+    const pass = [current]
+    for (let i = 1; i < n; i++) {
+      current = selector.next(ids(n), none, current, 'sequential-then-shuffle')
+      pass.push(current)
+    }
+    expect(pass).toEqual([0, 1, 2, 3])
+    expect(selector.orderedPassDone).toBe(false)
+
+    const cycle: number[] = []
+    for (let i = 0; i < n; i++) {
+      const next = selector.next(ids(n), none, current, 'sequential-then-shuffle')
+      expect(next).not.toBe(current)
+      cycle.push(next)
+      current = next
+    }
+    expect(selector.orderedPassDone).toBe(true)
+    expect([...cycle].sort()).toEqual([0, 1, 2, 3])
+  })
+
+  it('ends the ordered pass early when only failed tracks are left', () => {
+    const selector = new TrackSelector()
+    const next = selector.next(ids(3), new Set(['t2']), 1, 'sequential-then-shuffle')
+    expect(next).toBe(0)
+    expect(selector.orderedPassDone).toBe(true)
+  })
+
+  it('starts the ordered pass again after a reset', () => {
+    const selector = new TrackSelector()
+    selector.reset(true)
+    selector.reset()
+    expect(selector.next(ids(3), none, 0, 'sequential-then-shuffle')).toBe(1)
   })
 })
