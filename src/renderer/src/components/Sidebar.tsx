@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { flushSync } from 'react-dom'
-import { AlertTriangle, CheckCircle2, Download, MoreVertical, Plus } from 'lucide-react'
+import { useTranslation } from 'react-i18next'
+import { AlertTriangle, CheckCircle2, Download, MoreVertical, Plus, Settings } from 'lucide-react'
 import { ScrollArea } from '@/components/ui/scroll-area'
 import { Button } from '@/components/ui/button'
 import {
@@ -39,6 +40,7 @@ import { toast } from 'sonner'
 import { serializeCampaignForExport, deserializeCampaignFromImport } from '@/lib/campaignExport'
 import type { Campaign, CollectCampaignMediaResult, CollectMediaProgress } from '@/lib/types'
 import { AmboraLogo } from './AmboraLogo'
+import { PreferencesDialog } from './PreferencesDialog'
 import { QRCodePanel } from './QRCodePanel'
 import { UpdateNotice } from './UpdateNotice'
 
@@ -406,7 +408,9 @@ function CollectProgress({
 export function Sidebar(): React.JSX.Element {
   const { campaigns, activeCampaignId, setActiveCampaign, createCampaign, importCampaign } =
     useCampaignStore()
+  const { t } = useTranslation()
   const [newDialogOpen, setNewDialogOpen] = useState(false)
+  const [preferencesOpen, setPreferencesOpen] = useState(false)
   const [newName, setNewName] = useState('')
   const [newDescription, setNewDescription] = useState('')
   const [importPreview, setImportPreview] = useState<{
@@ -459,7 +463,7 @@ export function Sidebar(): React.JSX.Element {
 
       <div className="px-5 pb-2">
         <p className="text-[11px] font-semibold uppercase tracking-[0.06em] text-text-tertiary">
-          Campaigns
+          {t('campaigns.heading')}
         </p>
       </div>
 
@@ -483,7 +487,7 @@ export function Sidebar(): React.JSX.Element {
           onClick={() => setNewDialogOpen(true)}
         >
           <Plus className="size-4" />
-          New Campaign
+          {t('campaigns.new')}
         </Button>
         <Button
           variant="ghost"
@@ -491,7 +495,15 @@ export function Sidebar(): React.JSX.Element {
           onClick={handleImportFile}
         >
           <Download className="size-4" />
-          Import Campaign
+          {t('campaigns.import')}
+        </Button>
+        <Button
+          variant="ghost"
+          className="w-full justify-start gap-2 text-text-secondary"
+          onClick={() => setPreferencesOpen(true)}
+        >
+          <Settings className="size-4" />
+          {t('preferences.title')}
         </Button>
       </div>
 
@@ -499,10 +511,12 @@ export function Sidebar(): React.JSX.Element {
 
       <QRCodePanel />
 
+      <PreferencesDialog open={preferencesOpen} onOpenChange={setPreferencesOpen} />
+
       <Dialog open={newDialogOpen} onOpenChange={setNewDialogOpen}>
         <DialogContent className="max-w-[400px]">
           <DialogHeader>
-            <DialogTitle>New Campaign</DialogTitle>
+            <DialogTitle>{t('campaigns.new')}</DialogTitle>
             <DialogDescription>Create a new campaign to organize your climates.</DialogDescription>
           </DialogHeader>
           <div className="flex flex-col gap-4">
@@ -542,7 +556,7 @@ export function Sidebar(): React.JSX.Element {
       >
         <DialogContent className="max-w-[400px]">
           <DialogHeader>
-            <DialogTitle>Import Campaign</DialogTitle>
+            <DialogTitle>{t('campaigns.import')}</DialogTitle>
             <DialogDescription>Review the campaign before importing.</DialogDescription>
           </DialogHeader>
           {importPreview && (
@@ -557,20 +571,14 @@ export function Sidebar(): React.JSX.Element {
                   </p>
                 )}
                 <p className="text-[13px] text-text-secondary">
-                  {importPreview.campaign.climates.length} climate
-                  {importPreview.campaign.climates.length !== 1 ? 's' : ''}
+                  {t('campaigns.climateCount', { count: importPreview.campaign.climates.length })}
                   {' / '}
-                  {importPreview.campaign.climates.reduce(
-                    (sum, cl) => sum + cl.tracks.length,
-                    0,
-                  )}{' '}
-                  track
-                  {importPreview.campaign.climates.reduce(
-                    (sum, cl) => sum + cl.tracks.length,
-                    0,
-                  ) !== 1
-                    ? 's'
-                    : ''}
+                  {t('campaigns.trackCount', {
+                    count: importPreview.campaign.climates.reduce(
+                      (sum, cl) => sum + cl.tracks.length,
+                      0,
+                    ),
+                  })}
                 </p>
               </div>
               {importPreview.warnings.length > 0 && (

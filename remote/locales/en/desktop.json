@@ -1,0 +1,34 @@
+{
+  "preferences": {
+    "title": "Preferences",
+    "description": "These apply to every campaign.",
+    "saveFailed": "Could not save your preferences",
+    "language": {
+      "label": "Language",
+      "description": "Used here and on the phone remote."
+    }
+  },
+  "campaigns": {
+    "heading": "Campaigns",
+    "new": "New Campaign",
+    "import": "Import Campaign",
+    "loading": "Loading campaign…",
+    "none": {
+      "title": "No campaign selected",
+      "description": "Select a campaign from the sidebar or create a new one."
+    },
+    "climateCount_one": "{{count}} climate",
+    "climateCount_other": "{{count}} climates",
+    "trackCount_one": "{{count}} track",
+    "trackCount_other": "{{count}} tracks"
+  },
+  "connection": {
+    "heading": "Connect Phone",
+    "loading": "Loading server info...",
+    "qrAlt": "QR code for phone remote",
+    "disconnected": "Disconnected",
+    "renew": "Create a new code and disconnect every phone",
+    "renewed": "New code ready. Scan it again on every phone.",
+    "renewFailed": "Could not create a new code"
+  }
+}

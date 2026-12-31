@@ -1,6 +1,7 @@
 import '@fontsource-variable/inter'
 import { Profiler, useEffect } from 'react'
 import { Loader2, Map } from 'lucide-react'
+import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import { Sidebar } from '@/components/Sidebar'
 import { CampaignView } from '@/components/CampaignView'
@@ -30,6 +31,7 @@ function logCampaignViewRender(
 }
 
 function App(): React.JSX.Element {
+  const { t } = useTranslation()
   const { isLoaded, loadCampaigns, getActiveCampaign } = useCampaignStore()
   const campaignLoadingId = useDiagnosticsStore((state) => state.campaignLoadingId)
   const activeCampaign = getActiveCampaign()
@@ -70,8 +72,8 @@ function App(): React.JSX.Element {
   ) : (
     <EmptyState
       icon={Map}
-      title="No campaign selected"
-      description="Select a campaign from the sidebar or create a new one."
+      title={t('campaigns.none.title')}
+      description={t('campaigns.none.description')}
     />
   )
 
@@ -91,7 +93,7 @@ function App(): React.JSX.Element {
             {campaignLoadingId && (
               <div className="absolute inset-0 z-20 flex flex-col items-center justify-center gap-3 bg-background text-text-tertiary">
                 <Loader2 className="size-6 animate-spin text-accent" />
-                <span className="text-[13px]">Loading campaign…</span>
+                <span className="text-[13px]">{t('campaigns.loading')}</span>
               </div>
             )}
           </main>

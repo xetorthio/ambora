@@ -160,6 +160,35 @@ the release workflow already fills with the `latest*.yml` manifests it reads.
   A locally built, ad-hoc-signed app can find and download an update, but
   Squirrel.Mac refuses to install it.
 
+## Preferences
+
+App-wide settings live in `ambora-data/preferences.json`, apart from campaign
+data. `src/shared/preferences.ts` holds their shape, defaults, and validation;
+the main process reads and writes the file, `preferencesStore` holds them in the
+renderer, and `PreferencesDialog` edits them.
+
+The file stores only what the user has chosen. A missing key means "use the
+default", so a default can change later without overriding anyone's choice.
+
+## Languages
+
+Catalogs are i18next JSON files in `remote/locales/<language>/`, split so each
+side loads only its own strings:
+
+- `desktop.json` is bundled into the renderer, which uses `react-i18next`.
+- `remote.json` is fetched by the phone. `remote/i18n.js` provides a small `t()`
+  that reads the same format, including `_one` and `_other` plurals.
+
+They sit under `remote/` because that folder is what a packaged build copies to
+where the phone's server can reach it.
+
+The phone has no language setting of its own: it follows the `language` in the
+desktop's full state and remembers it for the next time it opens.
+
+English is the fallback for a missing key. To add a language, add its two files
+and list it in `src/shared/preferences.ts`, `src/renderer/src/lib/i18n.ts` and
+`remote/i18n.js`.
+
 ## Directory Structure
 
 ```
@@ -172,6 +201,7 @@ src/renderer/src/      → Desktop React app
   audio/               → Audio engine
   lib/                 → Types, constants, utilities
 remote/                → Phone remote (vanilla JS)
+  locales/             → Translation catalogs, desktop and remote
 tests/                 → Unit + e2e tests
 docs/                  → Architecture docs
 ```

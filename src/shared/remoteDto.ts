@@ -18,6 +18,7 @@ import type {
   SoundboardSound,
   Track,
 } from './types'
+import type { Language } from './preferences'
 import { resolveRemoteLabel } from './remoteLabel'
 
 function toRemoteSound(
@@ -94,12 +95,14 @@ export function toRemoteCampaigns(
 }
 
 export function toRemoteFullState(state: {
+  language: Language
   campaigns: Campaign[]
   activeCampaignId: string | null
   playback: PlaybackState
   unavailableIds?: ReadonlySet<string>
 }): RemoteFullState {
   return {
+    language: state.language,
     campaigns: toRemoteCampaigns(state.campaigns, state.unavailableIds),
     activeCampaignId: state.activeCampaignId,
     playback: state.playback,

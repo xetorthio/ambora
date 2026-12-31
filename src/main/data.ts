@@ -49,7 +49,12 @@ function readCampaignsFile(path: string): Campaign[] | null {
  * Atomically replace `target` with the contents of a temp file.
  * Keeps a `.bak` of the previous good file when one exists.
  */
-function atomicWriteJson(target: string, tmp: string, bak: string | null, value: unknown): void {
+export function atomicWriteJson(
+  target: string,
+  tmp: string,
+  bak: string | null,
+  value: unknown,
+): void {
   ensureDataDir()
   const json = JSON.stringify(value, null, 2)
   writeFileSync(tmp, json, 'utf-8')
