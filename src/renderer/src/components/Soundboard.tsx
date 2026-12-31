@@ -24,6 +24,7 @@ import { ACCEPTED_AUDIO, ACCEPTED_AUDIO_EXTENSIONS, SOUNDBOARD_DEFAULTS } from '
 import { TRACK_DRAG_TYPE } from '@/lib/reorderItems'
 import { validateLocalAudioFile } from '@/lib/validateLocalAudio'
 import { SOUND_ICON_MAP, type SoundboardIconName } from '@/lib/soundIconMap'
+import { useAudioStore } from '@/store/audioStore'
 import { useCampaignStore } from '@/store/campaignStore'
 import { useDiagnosticsStore } from '@/store/diagnosticsStore'
 import type { Campaign, SoundboardPlaybackMode, SoundboardSound } from '@/lib/types'
@@ -122,6 +123,7 @@ export function Soundboard({ campaign }: SoundboardProps): React.JSX.Element {
   const [isDragOver, setIsDragOver] = useState(false)
   const fileInputRef = useRef<HTMLInputElement>(null)
   const folderInputRef = useRef<HTMLInputElement>(null)
+  const soundVolumes = useAudioStore((state) => state.soundVolumes)
   const unplayable = useDiagnosticsStore((state) => state.unplayable)
   const assignedSounds = sounds.filter((sound) => sound.shortcutKey)
   const unavailableCount = sounds.reduce(
@@ -512,14 +514,16 @@ export function Soundboard({ campaign }: SoundboardProps): React.JSX.Element {
                       </select>
                       <div className="flex items-center gap-2">
                         <Slider
-                          value={[sound.volume]}
-                          onValueChange={([volume]) =>
+                          value={[soundVolumes[sound.id] ?? sound.volume]}
+                          onValueChange={([volume]) => {
+                            // Editing here is authoring, so it replaces a session volume.
+                            useAudioStore.getState().clearSoundVolume(sound.id)
                             updateSoundboardSound(campaign.id, sound.id, { volume })
-                          }
+                          }}
                           aria-label={`${sound.name} volume`}
                         />
                         <span className="w-8 text-right text-[11px] tabular-nums text-text-tertiary">
-                          {sound.volume}%
+                          {Math.round(soundVolumes[sound.id] ?? sound.volume)}%
                         </span>
                       </div>
                       <label className="flex items-center gap-2 text-[10px] text-text-tertiary">

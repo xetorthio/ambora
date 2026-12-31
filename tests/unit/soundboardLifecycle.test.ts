@@ -56,13 +56,16 @@ class FakeAudioContext {
   state = 'running'
   destination = {}
   sources: FakeSource[] = []
+  gains: FakeGain[] = []
 
   constructor() {
     FakeAudioContext.instances.push(this)
   }
 
   createGain(): FakeGain {
-    return new FakeGain()
+    const gain = new FakeGain()
+    this.gains.push(gain)
+    return gain
   }
   createBufferSource(): FakeSource {
     const source = new FakeSource()
@@ -144,5 +147,34 @@ describe('SoundboardEngine lifecycle', () => {
     engine.dispose()
 
     expect(activity).toEqual(expect.arrayContaining([true, false]))
+  })
+
+  it('keeps a session volume for live and later voices without touching the sound', async () => {
+    const engine = SoundboardEngine.getInstance()
+    const rain = sound('rain')
+
+    await engine.trigger(rain)
+    const { gains } = FakeAudioContext.instances[0]
+    expect(gains.at(-1)?.gain.value).toBe(0.7)
+
+    engine.setSoundVolume('rain', 20)
+    expect(gains.at(-1)?.gain.value).toBe(0.2)
+
+    engine.stopSound(rain)
+    await engine.trigger(rain)
+    expect(gains.at(-1)?.gain.value).toBe(0.2)
+    expect(rain.volume).toBe(70)
+  })
+
+  it('stops only the requested sound', async () => {
+    const engine = SoundboardEngine.getInstance()
+    await engine.trigger(sound('rain'))
+    await engine.trigger(sound('thunder'))
+
+    engine.stopSound(sound('rain'))
+
+    const [rain, thunder] = FakeAudioContext.instances[0].sources
+    expect(rain.stopped).toBe(true)
+    expect(thunder.stopped).toBe(false)
   })
 })

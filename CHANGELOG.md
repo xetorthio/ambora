@@ -15,6 +15,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Per-climate play order: shuffle, random, in order, or in order once and then
   shuffle. A climate without its own order keeps following the global shuffle
   button. Campaigns exported from this version can't be imported in earlier ones
+- Remote protocol: `stop-climate`, `play`, `pause`, `stop-sound` and
+  `set-sound-volume`, for a MIDI or OSC bridge. The protocol is documented in
+  `docs/REMOTE-PROTOCOL.md`
+- Phone remote: add `?view=` to the address to show only some sections on a device,
+  such as `?view=ambient,soundboard` on a second phone
+
+### Fixed
+
+- Stopping while the next track is still loading now stops, instead of playing
+  once it loads
+- Phone remote: hide the Ambient or Soundboard button when there is nothing in it
 
 ## [0.11.0] - 2026-12-30
 

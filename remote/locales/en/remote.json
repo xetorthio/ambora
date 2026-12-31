@@ -20,5 +20,10 @@
   "soundboard": {
     "open_one": "Open soundboard, {{count}} sound",
     "open_other": "Open soundboard, {{count}} sounds"
+  },
+  "view": {
+    "noAmbient": "No ambient layers in this climate",
+    "noSounds": "No sounds in this campaign",
+    "nothing": "No ambient layers or sounds to show"
   }
 }

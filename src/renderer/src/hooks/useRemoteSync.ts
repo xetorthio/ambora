@@ -10,7 +10,7 @@ import { SoundboardEngine } from '@/audio/SoundboardEngine'
 import { probeSoundboardTrack } from '@/audio/probeTrack'
 import { toast } from 'sonner'
 import { toRemoteCampaigns, toRemoteFullState } from '../../../shared/remoteDto'
-import type { PlaybackState, RemoteFullState } from '@/lib/types'
+import type { PlaybackState, RemoteFullState, SoundboardSound } from '@/lib/types'
 import { debugLog } from '@/lib/debugLog'
 
 function getPlaybackState(): PlaybackState {
@@ -26,6 +26,7 @@ function getPlaybackState(): PlaybackState {
     isShuffled: audio.isShuffled,
     fadeAnimations: audio.fadeAnimations,
     ambientRuntime: audio.ambientRuntime,
+    soundVolumes: audio.soundVolumes,
   }
 }
 
@@ -44,6 +45,14 @@ function getFullState(): RemoteFullState {
 function getRemoteCampaigns(): RemoteFullState['campaigns'] {
   const unavailableIds = new Set(Object.keys(useDiagnosticsStore.getState().unplayable))
   return toRemoteCampaigns(useCampaignStore.getState().campaigns, unavailableIds)
+}
+
+/** A sound in the open campaign; remotes only control what they can see. */
+function findSound(soundId: string): SoundboardSound | undefined {
+  const { campaigns, activeCampaignId } = useCampaignStore.getState()
+  return campaigns
+    .find((campaign) => campaign.id === activeCampaignId)
+    ?.soundboard?.find((sound) => sound.id === soundId)
 }
 
 function soundboardDiagnosticsChanged(
@@ -127,7 +136,8 @@ export function useRemoteSync(): void {
         state.isFadingToSilence !== prev.isFadingToSilence ||
         state.isShuffled !== prev.isShuffled ||
         state.fadeAnimations !== prev.fadeAnimations ||
-        state.ambientRuntime !== prev.ambientRuntime
+        state.ambientRuntime !== prev.ambientRuntime ||
+        state.soundVolumes !== prev.soundVolumes
 
       if (changed) {
         const playback = getPlaybackState()
@@ -192,6 +202,22 @@ export function useRemoteSync(): void {
           }
           break
         }
+        case 'stop-climate': {
+          // Only the climate that is playing: stopping any other one must not
+          // silence the scene.
+          if (audioStore.activeClimateId === command.payload.climateId) {
+            engine.fadeToSilence()
+          }
+          break
+        }
+        case 'play': {
+          engine.resume()
+          break
+        }
+        case 'pause': {
+          engine.fadeToSilence()
+          break
+        }
         case 'play-pause': {
           if (audioStore.isPlaying) {
             engine.fadeToSilence()
@@ -233,10 +259,7 @@ export function useRemoteSync(): void {
           break
         }
         case 'trigger-soundboard': {
-          const campaign = campaignStore.campaigns.find(
-            (item) => item.id === campaignStore.activeCampaignId,
-          )
-          const sound = campaign?.soundboard?.find((item) => item.id === command.payload.soundId)
+          const sound = findSound(command.payload.soundId)
           if (sound) {
             void (async () => {
               const diagnostics = useDiagnosticsStore.getState()
@@ -260,6 +283,16 @@ export function useRemoteSync(): void {
               toast.error(error instanceof Error ? error.message : `Could not play ${sound.name}`)
             })
           }
+          break
+        }
+        case 'stop-sound': {
+          const sound = findSound(command.payload.soundId)
+          if (sound) SoundboardEngine.getInstance().stopSound(sound)
+          break
+        }
+        case 'set-sound-volume': {
+          const { soundId, volume } = command.payload
+          if (findSound(soundId)) SoundboardEngine.getInstance().setSoundVolume(soundId, volume)
           break
         }
       }

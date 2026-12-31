@@ -20,5 +20,10 @@
   "soundboard": {
     "open_one": "Apri effetti sonori, {{count}} suono",
     "open_other": "Apri effetti sonori, {{count}} suoni"
+  },
+  "view": {
+    "noAmbient": "Questo clima non ha livelli ambientali",
+    "noSounds": "Questa campagna non ha effetti sonori",
+    "nothing": "Nessun livello ambientale né effetto sonoro da mostrare"
   }
 }

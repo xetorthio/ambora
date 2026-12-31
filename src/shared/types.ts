@@ -185,6 +185,9 @@ export interface CollectCampaignMediaResult {
 
 export type RemoteCommand =
   | { type: 'activate-climate'; payload: { climateId: string } }
+  | { type: 'stop-climate'; payload: { climateId: string } }
+  | { type: 'play' }
+  | { type: 'pause' }
   | { type: 'play-pause' }
   | { type: 'skip-track' }
   | { type: 'set-volume'; payload: { volume: number } }
@@ -193,6 +196,8 @@ export type RemoteCommand =
   | { type: 'set-layer-volume'; payload: { layerId: string; volume: number } }
   | { type: 'trigger-layer'; payload: { layerId: string } }
   | { type: 'trigger-soundboard'; payload: { soundId: string } }
+  | { type: 'stop-sound'; payload: { soundId: string } }
+  | { type: 'set-sound-volume'; payload: { soundId: string; volume: number } }
 
 /**
  * Phone-remote projection of a track. Intentionally omits filesystem paths and
@@ -241,6 +246,8 @@ export interface RemoteSoundboardSound {
   shortcutKey?: string
   icon?: string
   iconColor?: string
+  /** Stored volume, 0-100. `PlaybackState.soundVolumes` overrides it for the session. */
+  volume: number
   order: number
   /** Session diagnostic only; no filesystem details are exposed to the phone. */
   unavailable?: boolean
@@ -278,6 +285,8 @@ export interface PlaybackState {
   fadeAnimations: RemoteFadeAnimation[]
   /** Runtime layer state for the active climate, keyed by layer id. */
   ambientRuntime: Record<string, AmbientLayerRuntime>
+  /** Session volumes for soundboard sounds, keyed by sound id; absent means the stored volume. */
+  soundVolumes: Record<string, number>
 }
 
 export interface RemoteFullState {

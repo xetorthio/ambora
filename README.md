@@ -92,6 +92,9 @@ npm run dist
 See the [Soundboard Guide](docs/SOUNDBOARD.md) for file import, shortcuts,
 playback modes, icons, and remote usage.
 
+To show only some controls on a phone, or to drive Ambora from a MIDI controller,
+Stream Deck or script, see [Remote Protocol](docs/REMOTE-PROTOCOL.md).
+
 ## Tech Stack
 
 - **Desktop**: Electron + React + TypeScript

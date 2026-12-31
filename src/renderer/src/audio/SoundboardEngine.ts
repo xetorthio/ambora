@@ -9,6 +9,8 @@ import { useDiagnosticsStore } from '@/store/diagnosticsStore'
 
 const STOP_FADE_SECONDS = 0.03
 const LOOP_STOP_FADE_SECONDS = 0.4
+/** Short enough to feel immediate, long enough not to click. */
+const VOLUME_RAMP_SECONDS = 0.05
 
 export type SoundboardTriggerAction = 'ignore' | 'stop' | 'restart' | 'start'
 
@@ -38,6 +40,13 @@ interface Voice {
   gain: GainNode
   startedAtMs: number
   durationMs?: number
+  /** Fading out ahead of its stop; volume changes must not bring it back. */
+  stopping: boolean
+}
+
+/** The session volume when a remote has set one, otherwise the stored one. */
+function soundVolume(sound: SoundboardSound): number {
+  return useAudioStore.getState().soundVolumes[sound.id] ?? sound.volume
 }
 
 /** Low-latency, polyphonic playback for campaign-wide sound effects. */
@@ -117,7 +126,7 @@ export class SoundboardEngine {
 
     if (action === 'ignore') return
     if (action === 'stop') {
-      this.stop(sound.id, mode === 'loop' ? LOOP_STOP_FADE_SECONDS : STOP_FADE_SECONDS)
+      this.stopSound(sound)
       return
     }
 
@@ -161,11 +170,12 @@ export class SoundboardEngine {
       gain,
       startedAtMs: Date.now(),
       durationMs: mode === 'loop' ? undefined : (buffer.duration / playbackRate) * 1000,
+      stopping: false,
     }
     source.buffer = buffer
     source.loop = mode === 'loop'
     source.playbackRate.value = playbackRate
-    gain.gain.value = (fullVolume ? 100 : sound.volume) / 100
+    gain.gain.value = (fullVolume ? 100 : soundVolume(sound)) / 100
     source.connect(gain)
     gain.connect(this.masterGain!)
 
@@ -185,6 +195,25 @@ export class SoundboardEngine {
       this.emitActivity(sound.id)
     })
     source.start()
+  }
+
+  /** Stop a sound the way tapping its pad does: loops fade out, the rest just end. */
+  stopSound(sound: SoundboardSound): void {
+    this.stop(sound.id, sound.playbackMode === 'loop' ? LOOP_STOP_FADE_SECONDS : STOP_FADE_SECONDS)
+  }
+
+  /** Set a sound's volume for this session, including any voice already playing. */
+  setSoundVolume(soundId: string, volume: number): void {
+    useAudioStore.getState().setSoundVolume(soundId, volume)
+    const voices = this.voices.get(soundId)
+    if (!voices || !this.ctx) return
+    const now = this.ctx.currentTime
+    for (const voice of voices) {
+      if (voice.stopping) continue
+      voice.gain.gain.cancelScheduledValues(now)
+      voice.gain.gain.setValueAtTime(voice.gain.gain.value, now)
+      voice.gain.gain.linearRampToValueAtTime(volume / 100, now + VOLUME_RAMP_SECONDS)
+    }
   }
 
   stop(soundId: string, fadeSeconds = STOP_FADE_SECONDS): void {
@@ -233,6 +262,7 @@ export class SoundboardEngine {
     if (!voices || voices.size === 0 || !this.ctx) return
     const now = this.ctx.currentTime
     for (const voice of voices) {
+      voice.stopping = true
       voice.gain.gain.cancelScheduledValues(now)
       voice.gain.gain.setValueAtTime(voice.gain.gain.value, now)
       voice.gain.gain.linearRampToValueAtTime(0, now + fadeSeconds)
