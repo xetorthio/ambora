@@ -8,6 +8,7 @@ import { useDiagnosticsStore } from '@/store/diagnosticsStore'
 import { AMBIENT_DEFAULTS } from '@/lib/constants'
 import type { AmbientClip, AmbientLayer, AmbientLayerRuntime, Climate } from '@/lib/types'
 import { randomPlaybackRate } from './playbackVariation'
+import { StreamedClipSource, readStreamDuration, type StreamedClip } from './StreamedClipSource'
 
 /**
  * Plays a climate's ambient layers alongside — and completely independently of —
@@ -15,9 +16,11 @@ import { randomPlaybackRate } from './playbackVariation'
  *
  * Graph:
  *
- *   clip file ──decoded once──▶ AudioBuffer cache
- *                                     │
- *                   AudioBufferSourceNode (one per trigger)
+ *   short clip ──decoded once──▶ AudioBuffer cache      long clip ──▶ disk
+ *                                     │                               │
+ *                   AudioBufferSourceNode                  StreamedClipSource
+ *                                     └───────────────┬───────────────┘
+ *                                     ┌───────────────┘ (one per trigger)
  *                                     │
  *                                layer gain ── layer volume × enabled
  *                                     │
@@ -31,16 +34,23 @@ import { randomPlaybackRate } from './playbackVariation'
  * stack fading in while the old one fades out, so ambient rides the same
  * crossfade as the music rather than cutting.
  *
- * Clips are decoded to AudioBuffers once and cached, which is what makes a
- * one-shot fire the instant the GM taps it.
+ * Short clips are decoded to AudioBuffers once and cached, which is what makes a
+ * one-shot fire the instant the GM taps it. Clips longer than
+ * `AMBIENT_DEFAULTS.streamAboveSec` are streamed instead, because decoded audio
+ * takes about 23 MB a minute whatever the file weighs on disk.
  */
+
+/** What a trigger needs to start a clip: its samples, or where to stream them from. */
+type LoadedClip = AudioBuffer | StreamedClip
+
+type ClipSource = AudioBufferSourceNode | StreamedClipSource
 
 /**
  * One playing clip. The per-voice gain exists so a voice can be faded out on its
- * own — stopping a buffer source outright clicks.
+ * own — stopping a source outright clicks.
  */
 interface Playback {
-  source: AudioBufferSourceNode
+  source: ClipSource
   gain: GainNode
 }
 
@@ -129,8 +139,8 @@ export class AmbientEngine {
   private auditionGain: GainNode | null = null
   private stack: Stack | null = null
 
-  private bufferCache = new Map<string, AudioBuffer>()
-  private decoding = new Map<string, Promise<AudioBuffer | null>>()
+  private clipCache = new Map<string, LoadedClip>()
+  private loading = new Map<string, Promise<LoadedClip | null>>()
   /** Cap parallel full-file decodes so climate switches don't spike CPU/memory. */
   private decodeInFlight = 0
   private decodeWaiters: Array<() => void> = []
@@ -169,7 +179,7 @@ export class AmbientEngine {
     return AmbientEngine.instance
   }
 
-  /** Reports a clip's true length, keyed by file path, once it has been decoded. */
+  /** Reports a clip's true length, keyed by file path, once it has been loaded. */
   setOnClipDurationAvailable(callback: (localFilePath: string, duration: number) => void): void {
     this.onClipDuration = callback
   }
@@ -195,9 +205,10 @@ export class AmbientEngine {
         if (!replacement) return clip
 
         changed = true
-        const cached = this.bufferCache.get(clip.localFilePath)
-        if (cached && !this.bufferCache.has(replacement)) {
-          this.bufferCache.set(replacement, cached)
+        const cached = this.clipCache.get(clip.localFilePath)
+        // A streamed clip still points at the old file, so let it load afresh.
+        if (cached && !('url' in cached) && !this.clipCache.has(replacement)) {
+          this.clipCache.set(replacement, cached)
         }
         return { ...clip, localFilePath: replacement }
       })
@@ -219,8 +230,8 @@ export class AmbientEngine {
       // the old context is dead — drop it rather than leaving dangling nodes.
       this.teardownStack(this.stack)
       this.stack = null
-      this.bufferCache.clear()
-      this.decoding.clear()
+      this.clipCache.clear()
+      this.loading.clear()
       this.auditionVoice = null
 
       this.ctx = ctx
@@ -264,9 +275,9 @@ export class AmbientEngine {
     }
   }
 
-  // ── Clip decoding ────────────────────────────────────────────────────────
+  // ── Clip loading ─────────────────────────────────────────────────────────
 
-  private async getBuffer(clip: AmbientClip): Promise<AudioBuffer | null> {
+  private async getClip(clip: AmbientClip): Promise<LoadedClip | null> {
     // Imported clips carry a title but no path — the file lived on the exporting
     // machine. Fail per clip here rather than letting them all collide on the
     // empty-string cache key.
@@ -278,52 +289,112 @@ export class AmbientEngine {
       return null
     }
 
-    const cached = this.bufferCache.get(clip.localFilePath)
+    const cached = this.clipCache.get(clip.localFilePath)
     if (cached) return cached
 
-    const inflight = this.decoding.get(clip.localFilePath)
+    const inflight = this.loading.get(clip.localFilePath)
     if (inflight) return inflight
 
-    const decode = this.decodeClip(clip)
-    this.decoding.set(clip.localFilePath, decode)
-    return decode
+    const load = this.loadClip(clip)
+    this.loading.set(clip.localFilePath, load)
+    return load
   }
 
-  private async decodeClip(clip: AmbientClip): Promise<AudioBuffer | null> {
+  private async loadClip(clip: AmbientClip): Promise<LoadedClip | null> {
+    try {
+      const token = await window.api.registerAudioPath(clip.localFilePath)
+      const loaded = (await this.openStream(clip, token)) ?? (await this.decodeClip(token))
+      // Only a file that hides its length gets decoded despite being long. Its
+      // length is known from here on, so the next trigger streams it.
+      if ('url' in loaded || loaded.duration <= AMBIENT_DEFAULTS.streamAboveSec) {
+        this.clipCache.set(clip.localFilePath, loaded)
+      }
+      useDiagnosticsStore.getState().clearUnplayable(clip.id)
+      // The metadata probe at add time can come back empty (a VBR MP3 with no Xing
+      // header reports Infinity), so this backfills anything that got stored
+      // without a duration.
+      this.onClipDuration?.(clip.localFilePath, loaded.duration)
+      return loaded
+    } catch (error) {
+      this.reportFailure(clip, error instanceof Error ? error.message : 'Could not load audio file')
+      return null
+    } finally {
+      this.loading.delete(clip.localFilePath)
+    }
+  }
+
+  /** Returns null when the clip is short enough to decode, or hides its length. */
+  private async openStream(clip: AmbientClip, token: string): Promise<StreamedClip | null> {
+    const isLong = (duration: number | undefined): duration is number =>
+      duration !== undefined && duration > AMBIENT_DEFAULTS.streamAboveSec
+
+    if (clip.duration !== undefined && !isLong(clip.duration)) return null
+
+    const url = localAudioUrl(token)
+    let declared: number | undefined
+    try {
+      declared = await readStreamDuration(url)
+    } catch (error) {
+      if (isLong(clip.duration)) throw error
+      // Length unknown: decoding settles whether the file is playable.
+      return null
+    }
+    const duration = declared ?? clip.duration
+    return isLong(duration) ? { url, duration } : null
+  }
+
+  private async decodeClip(token: string): Promise<AudioBuffer> {
     await this.acquireDecodeSlot()
     try {
       const ctx = this.ensureGraph()
-      const token = await window.api.registerAudioPath(clip.localFilePath)
       const response = await fetch(localAudioUrl(token))
       if (!response.ok) {
         throw new Error(`Failed to read file (HTTP ${String(response.status)})`)
       }
       const bytes = await response.arrayBuffer()
-      const buffer = await ctx.decodeAudioData(bytes)
-      this.bufferCache.set(clip.localFilePath, buffer)
-      useDiagnosticsStore.getState().clearUnplayable(clip.id)
-      // The decoded buffer is the authoritative length. The metadata probe at add
-      // time can come back empty (a VBR MP3 with no Xing header reports Infinity),
-      // so this backfills anything that got stored without a duration.
-      this.onClipDuration?.(clip.localFilePath, buffer.duration)
-      return buffer
-    } catch (error) {
-      const detail = error instanceof Error ? error.message : 'Could not decode audio file'
-      // No relink flow for ambient clips yet, so the copy must not promise one.
-      const reason = userFacingAudioFailure(detail, false)
-      useDiagnosticsStore.getState().setUnplayable(clip.id, { source: 'playback', reason })
-      audioLog('ambient', 'decode-failed', {
-        trackId: clip.id,
-        title: clip.title,
-        localFilePath: clip.localFilePath,
-        ext: extOf(clip.localFilePath),
-        detail,
-      })
-      return null
+      return await ctx.decodeAudioData(bytes)
     } finally {
-      this.decoding.delete(clip.localFilePath)
       this.releaseDecodeSlot()
     }
+  }
+
+  private reportFailure(clip: AmbientClip, detail: string): void {
+    // No relink flow for ambient clips yet, so the copy must not promise one.
+    const reason = userFacingAudioFailure(detail, false)
+    useDiagnosticsStore.getState().setUnplayable(clip.id, { source: 'playback', reason })
+    audioLog('ambient', 'load-failed', {
+      trackId: clip.id,
+      title: clip.title,
+      localFilePath: clip.localFilePath,
+      ext: extOf(clip.localFilePath),
+      detail,
+    })
+  }
+
+  private createSource(
+    clip: AmbientClip,
+    loaded: LoadedClip,
+    loop: boolean,
+    pitchVariation: number | undefined,
+  ): ClipSource {
+    const ctx = this.ctx!
+    const playbackRate = randomPlaybackRate(pitchVariation)
+    if ('url' in loaded) {
+      return new StreamedClipSource(ctx, loaded, {
+        loop,
+        playbackRate,
+        onError: (detail) => {
+          // Load it again next time, so a file that comes back clears its warning.
+          this.clipCache.delete(clip.localFilePath)
+          this.reportFailure(clip, detail)
+        },
+      })
+    }
+    const source = ctx.createBufferSource()
+    source.buffer = loaded
+    source.loop = loop
+    source.playbackRate.value = playbackRate
+    return source
   }
 
   /**
@@ -335,8 +406,8 @@ export class AmbientEngine {
     for (const layer of layers) {
       if (!layer.enabled) continue
       for (const clip of layer.clips) {
-        if (!this.bufferCache.has(clip.localFilePath)) {
-          void this.getBuffer(clip)
+        if (!this.clipCache.has(clip.localFilePath)) {
+          void this.getClip(clip)
         }
       }
     }
@@ -597,10 +668,10 @@ export class AmbientEngine {
 
     const clip = clips[live.selector.next(clips, live.layer.clipOrder)]
     const run = live.run
-    void this.getBuffer(clip).then((buffer) => {
+    void this.getClip(clip).then((loaded) => {
       if (run !== live.run) return
-      if (!buffer || stack.disposed || !stack.running || !live.enabled) return
-      this.playClip(live, buffer, false)
+      if (!loaded || stack.disposed || !stack.running || !live.enabled) return
+      this.playClip(live, clip, loaded, false)
     })
   }
 
@@ -632,9 +703,9 @@ export class AmbientEngine {
 
     try {
       const clip = clips[Math.floor(Math.random() * clips.length)]
-      const buffer = await this.getBuffer(clip)
+      const loaded = await this.getClip(clip)
       if (run !== this.auditionRun) return
-      if (!buffer) {
+      if (!loaded) {
         useAudioStore.getState().setAuditioningLayerId(null)
         return
       }
@@ -643,9 +714,7 @@ export class AmbientEngine {
       gain.gain.value = layer.volume / 100
       gain.connect(this.auditionGain!)
 
-      const source = ctx.createBufferSource()
-      source.buffer = buffer
-      source.playbackRate.value = randomPlaybackRate(layer.pitchVariation)
+      const source = this.createSource(clip, loaded, false, layer.pitchVariation)
       source.connect(gain)
       source.addEventListener('ended', () => {
         gain.disconnect()
@@ -736,11 +805,11 @@ export class AmbientEngine {
       if (clips.length === 0) return
       // Multi-clip loop layers pick one variant per activation.
       const clip = clips[live.selector.next(clips, live.layer.clipOrder)]
-      const buffer = await this.getBuffer(clip)
+      const loaded = await this.getClip(clip)
       if (run !== live.run) return
-      if (!buffer || stack.disposed || !stack.running || !live.enabled) return
+      if (!loaded || stack.disposed || !stack.running || !live.enabled) return
       if (live.sources.size > 0) return
-      this.playClip(live, buffer, true)
+      this.playClip(live, clip, loaded, true)
     } finally {
       // Only the current run owns the flag; a superseded one already had it
       // cleared by stopLayerSources and must not clear the replacement's.
@@ -773,11 +842,11 @@ export class AmbientEngine {
     const run = live.run
     try {
       const clip = clips[live.selector.next(clips, live.layer.clipOrder)]
-      const buffer = await this.getBuffer(clip)
+      const loaded = await this.getClip(clip)
       if (run !== live.run) return
       if (stack.disposed || !stack.running || !live.enabled) return
 
-      if (!buffer) {
+      if (!loaded) {
         // One bad file shouldn't silence the whole layer for the rest of the scene.
         this.scheduleNext(stack, live)
         return
@@ -789,7 +858,7 @@ export class AmbientEngine {
         return
       }
 
-      const { source } = this.playClip(live, buffer, false)
+      const { source } = this.playClip(live, clip, loaded, false)
       // The next delay is measured from when this clip finishes, so the layer
       // never overlaps itself — the behaviour the RFC asked for.
       source.addEventListener('ended', () => this.scheduleNext(stack, live))
@@ -803,7 +872,12 @@ export class AmbientEngine {
    * One layer is one sound source — overlapping a layer with itself turns
    * "a raven" into a flock and makes level control meaningless.
    */
-  private playClip(live: LiveLayer, buffer: AudioBuffer, loop: boolean): Playback {
+  private playClip(
+    live: LiveLayer,
+    clip: AmbientClip,
+    loaded: LoadedClip,
+    loop: boolean,
+  ): Playback {
     if (live.sources.size > 0) this.chokeLayer(live)
 
     const ctx = this.ctx!
@@ -811,10 +885,7 @@ export class AmbientEngine {
     gain.gain.value = 1
     gain.connect(live.gain)
 
-    const source = ctx.createBufferSource()
-    source.buffer = buffer
-    source.loop = loop
-    source.playbackRate.value = randomPlaybackRate(live.layer.pitchVariation)
+    const source = this.createSource(clip, loaded, loop, live.layer.pitchVariation)
     source.connect(gain)
 
     const playback: Playback = { source, gain }
@@ -901,8 +972,8 @@ export class AmbientEngine {
     this.auditionGain = null
     this.masterGain?.disconnect()
     this.masterGain = null
-    this.bufferCache.clear()
-    this.decoding.clear()
+    this.clipCache.clear()
+    this.loading.clear()
     this.ctx = null
     AmbientEngine.instance = null
   }

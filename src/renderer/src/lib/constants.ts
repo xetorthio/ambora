@@ -60,6 +60,8 @@ export const AMBIENT_DEFAULTS = {
   pitchVariation: 0,
   /** Fade applied when a single layer is toggled, so loops don't click. */
   toggleFadeSec: 0.4,
+  /** Clips longer than this stream from disk; decoding one takes ~23 MB a minute. */
+  streamAboveSec: 120,
 } as const
 
 export const SOUNDBOARD_DEFAULTS = {

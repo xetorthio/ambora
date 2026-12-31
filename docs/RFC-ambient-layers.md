@@ -114,6 +114,9 @@ Clips are decoded once and cached as `AudioBuffer`s, so a one-shot fires with no
 perceptible latency. The active climate's clips are preloaded when the climate
 activates.
 
+Clips longer than two minutes were later moved to streaming, to keep them out of
+memory. See the Ambient Engine section of `ARCHITECTURE.md`.
+
 **Master volume governs everything.** Layer volume is relative to the master, the
 same way music channel volume is, so the phone's volume slider still means "the
 whole soundscape".
