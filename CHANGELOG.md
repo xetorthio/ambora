@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Per-climate play order: shuffle, random, in order, or in order once and then
+  shuffle. A climate without its own order keeps following the global shuffle
+  button. Campaigns exported from this version can't be imported in earlier ones
 - Remote protocol: `stop-climate`, `play`, `pause`, `stop-sound` and
   `set-sound-volume`, for a MIDI or OSC bridge. The protocol is documented in
   `docs/REMOTE-PROTOCOL.md`

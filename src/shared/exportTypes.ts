@@ -1,5 +1,8 @@
-/** v5 preserves the optional author-defined climate code used by the phone remote. */
-export const AMBORA_FILE_VERSION = 5
+/**
+ * v5 preserves the optional author-defined climate code used by the phone remote.
+ * v6 preserves a climate's own music play order.
+ */
+export const AMBORA_FILE_VERSION = 6
 
 export const AMBORA_FILE_FILTER = {
   name: 'Ambora Campaign',
@@ -46,6 +49,7 @@ export interface ExportedClimate {
   icon: string
   order: number
   crossfadeDuration: number
+  playOrder?: 'shuffle' | 'random' | 'sequential' | 'sequential-then-shuffle'
   tracks: ExportedTrack[]
   ambientLayers?: ExportedAmbientLayer[]
 }

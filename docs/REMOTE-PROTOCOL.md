@@ -41,16 +41,16 @@ that range are clamped.
 
 ### Playback
 
-| Type               | Payload         | Effect                                                                               |
-| ------------------ | --------------- | ------------------------------------------------------------------------------------ |
-| `activate-climate` | `{ climateId }` | Crossfade to a climate in the open campaign. Resumes it if it is the one paused      |
-| `stop-climate`     | `{ climateId }` | Fade to silence, only if that climate is the active one                              |
-| `play`             |                 | Resume the paused climate. Does nothing if it is playing, or if none has been chosen |
-| `pause`            |                 | Fade to silence over 3 seconds. Does nothing if already silent                       |
-| `play-pause`       |                 | Switch between the two. Prefer `play` and `pause`, which are safe to send twice      |
-| `skip-track`       |                 | Crossfade to the climate's next track                                                |
-| `toggle-shuffle`   |                 | Turn shuffle on or off                                                               |
-| `set-volume`       | `{ volume }`    | Set the master volume                                                                |
+| Type               | Payload         | Effect                                                                                           |
+| ------------------ | --------------- | ------------------------------------------------------------------------------------------------ |
+| `activate-climate` | `{ climateId }` | Crossfade to a climate in the open campaign. Resumes it if it is the one paused                  |
+| `stop-climate`     | `{ climateId }` | Fade to silence, only if that climate is the active one                                          |
+| `play`             |                 | Resume the paused climate. Does nothing if it is playing, or if none has been chosen             |
+| `pause`            |                 | Fade to silence over 3 seconds. Does nothing if already silent                                   |
+| `play-pause`       |                 | Switch between the two. Prefer `play` and `pause`, which are safe to send twice                  |
+| `skip-track`       |                 | Crossfade to the climate's next track                                                            |
+| `toggle-shuffle`   |                 | Turn shuffle on or off. No effect on a climate with `hasOwnPlayOrder: true` in the campaign data |
+| `set-volume`       | `{ volume }`    | Set the master volume                                                                            |
 
 Pausing silences the climate's music and ambient layers together. Soundboard sounds
 keep playing.

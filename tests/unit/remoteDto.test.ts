@@ -91,6 +91,20 @@ const campaignWithPaths: Campaign = {
   updatedAt: '2024-01-01T00:00:00.000Z',
 }
 
+describe('climate play order', () => {
+  it('tells the remote only that the climate sets its own order', () => {
+    const [climate] = campaignWithPaths.climates
+    const campaign: Campaign = {
+      ...campaignWithPaths,
+      climates: [climate, { ...climate, id: 'cl-2', playOrder: 'sequential' }],
+    }
+    const [remote] = toRemoteCampaigns([campaign])
+    expect(remote.climates[0]).not.toHaveProperty('hasOwnPlayOrder')
+    expect(remote.climates[1].hasOwnPlayOrder).toBe(true)
+    expect(remote.climates[1]).not.toHaveProperty('playOrder')
+  })
+})
+
 describe('toRemoteCampaigns', () => {
   it('strips filesystem paths and machine-local metadata', () => {
     const remote = toRemoteCampaigns([campaignWithPaths])

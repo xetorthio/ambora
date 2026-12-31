@@ -41,6 +41,8 @@ export interface Climate {
   tracks: Track[]
   order: number
   crossfadeDuration: number
+  /** How this climate picks its next track. Omitted: follow the global shuffle setting. */
+  playOrder?: TrackPlayOrder
   /**
    * Optional so campaigns saved before ambient layers existed load unchanged —
    * treat `undefined` as an empty list everywhere.
@@ -52,6 +54,13 @@ export type AmbientMode = 'loop' | 'random' | 'oneshot'
 
 /** How a layer picks its next clip when it has more than one. */
 export type AmbientClipOrder = 'shuffle' | 'random' | 'sequential'
+
+/**
+ * A climate's own music order. Same vocabulary as ambient clips, plus one pass
+ * through the list in order before shuffling, for scenes that open with a
+ * transition track.
+ */
+export type TrackPlayOrder = AmbientClipOrder | 'sequential-then-shuffle'
 
 /**
  * Ambient clips are local files only. YouTube can't deliver short overlapping
@@ -216,6 +225,8 @@ export interface RemoteClimate {
   icon: string
   order: number
   tracks: RemoteTrack[]
+  /** The climate sets its own play order, so the global shuffle toggle has no effect on it. */
+  hasOwnPlayOrder?: boolean
   ambientLayers?: RemoteAmbientLayer[]
 }
 

@@ -6,7 +6,10 @@ interface AudioEngineState {
   currentTrackIndex: number
   climateSnapshots: Map<string, { trackId: string; positionSec: number; trackFingerprint: string }>
   getTrackSetFingerprint: (climate: Climate) => string
-  getClimateSnapshot: (climate: Climate) => { trackIndex: number; positionSec: number } | null
+  getClimateSnapshot: (
+    climate: Climate,
+  ) => { trackIndex: number; positionSec: number; orderedPassDone?: boolean } | null
+  trackSelector: { reset: (orderedPassDone?: boolean) => void; orderedPassDone: boolean }
   engineState: string
   isActivationLoading: boolean
   activeChannelId: 'A' | 'B'
@@ -154,7 +157,20 @@ describe('AudioEngine climate synchronisation', () => {
       void engine.activateClimate(tavern)
 
       expect(internal.climateSnapshots.has('tavern')).toBe(false)
-      expect(internal.getClimateSnapshot(forest)).toEqual({ trackIndex: 1, positionSec: 95 })
+      expect(internal.getClimateSnapshot(forest)).toMatchObject({ trackIndex: 1, positionSec: 95 })
+    })
+
+    it('remembers that the ordered pass was over when returning to a climate', () => {
+      internal.trackSelector.reset(true)
+
+      void engine.activateClimate(tavern)
+
+      expect(internal.trackSelector.orderedPassDone).toBe(false)
+      expect(internal.getClimateSnapshot(forest)?.orderedPassDone).toBe(true)
+
+      internal.isActivationLoading = false
+      void engine.activateClimate(forest)
+      expect(internal.trackSelector.orderedPassDone).toBe(true)
     })
 
     it('does not save while superseding an activation that is still loading', () => {
@@ -165,7 +181,7 @@ describe('AudioEngine climate synchronisation', () => {
       void engine.activateClimate(climate(['track-q'], 'dungeon'))
 
       expect(internal.climateSnapshots.has('tavern')).toBe(false)
-      expect(internal.getClimateSnapshot(forest)).toEqual({ trackIndex: 1, positionSec: 95 })
+      expect(internal.getClimateSnapshot(forest)).toMatchObject({ trackIndex: 1, positionSec: 95 })
     })
   })
 

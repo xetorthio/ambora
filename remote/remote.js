@@ -765,8 +765,14 @@
     dom.btnSkip.innerHTML = icon('SkipForward', 20)
     dom.btnSkip.disabled = !hasClimate || !hasTracks
 
-    // Shuffle
-    if (pb.isShuffled) {
+    // Shuffle — a climate with its own play order ignores the global setting
+    var hasOwnPlayOrder = !!(activeClimate && activeClimate.hasOwnPlayOrder)
+    dom.btnShuffle.disabled = hasOwnPlayOrder
+    dom.btnShuffle.setAttribute(
+      'aria-label',
+      hasOwnPlayOrder ? 'Shuffle, set by this climate' : 'Shuffle',
+    )
+    if (pb.isShuffled && !hasOwnPlayOrder) {
       dom.btnShuffle.classList.add('active')
     } else {
       dom.btnShuffle.classList.remove('active')
