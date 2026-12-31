@@ -41,7 +41,7 @@ interface CampaignStore {
     campaignId: string,
     climateId: string,
     updates: Partial<
-      Pick<Climate, 'name' | 'remoteLabel' | 'color' | 'icon' | 'crossfadeDuration'>
+      Pick<Climate, 'name' | 'remoteLabel' | 'color' | 'icon' | 'crossfadeDuration' | 'playOrder'>
     >,
   ) => void
   deleteClimate: (campaignId: string, climateId: string) => void

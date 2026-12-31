@@ -4,6 +4,7 @@ export type {
   SoundboardPlaybackMode,
   Climate,
   Track,
+  TrackPlayOrder,
   AmbientLayer,
   AmbientClip,
   AmbientMode,

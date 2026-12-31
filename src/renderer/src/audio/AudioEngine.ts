@@ -11,9 +11,9 @@ import { computeGainCorrection } from './LufsAnalyzer'
 import { NormalizationChain } from './NormalizationChain'
 import { YouTubeAGC } from './YouTubeAGC'
 import {
-  ShuffleBag,
+  TrackSelector,
   nextSequentialIndex,
-  trackOrderFingerprint,
+  resolvePlayOrder,
   trackSetFingerprint,
 } from './trackSelection'
 import { AmbientEngine } from './AmbientEngine'
@@ -22,7 +22,7 @@ import { getAudioContext, closeAudioContext } from './audioContext'
 import { audioLog, extOf } from './audioLog'
 import { useAudioStore } from '@/store/audioStore'
 import { useDiagnosticsStore } from '@/store/diagnosticsStore'
-import type { Climate, Track } from '@/lib/types'
+import type { Climate, Track, TrackPlayOrder } from '@/lib/types'
 
 export interface NormalizationInfo {
   type: 'lufs' | 'agc' | 'none'
@@ -79,6 +79,8 @@ interface ClimatePlaybackSnapshot {
   trackId: string
   positionSec: number
   trackFingerprint: string
+  /** Whether `sequential-then-shuffle` had finished its ordered pass. */
+  orderedPassDone?: boolean
 }
 
 /** Where a YouTube track stood when its paused player was released. */
@@ -91,6 +93,7 @@ interface ReleasedTrack {
 interface ResolvedClimatePlaybackSnapshot {
   trackIndex: number
   positionSec: number
+  orderedPassDone?: boolean
 }
 
 const FADE_IN_DURATION = 1
@@ -132,7 +135,7 @@ export class AudioEngine {
   // Tracks that failed to load/play this climate session, so selection skips them
   // instead of repeatedly landing on them. Cleared on (re)activation and goIdle.
   private failedTrackIds = new Set<string>()
-  private shuffleBag = new ShuffleBag()
+  private trackSelector = new TrackSelector()
   private ambient = AmbientEngine.getInstance()
   private silenceReleaseTimer: ReturnType<typeof setTimeout> | null = null
   private releasedTrack: ReleasedTrack | null = null
@@ -318,16 +321,16 @@ export class AudioEngine {
     const sorted = this.sortedTracks(this.currentClimate)
     const ids = sorted.map((t) => t.id)
 
-    if (!useAudioStore.getState().isShuffled || sorted.length <= 1) {
-      return nextSequentialIndex(this.currentTrackIndex, ids, this.failedTrackIds)
-    }
-
-    return this.shuffleBag.next(
+    return this.trackSelector.next(
       ids,
       this.failedTrackIds,
       this.currentTrackIndex,
-      trackOrderFingerprint(ids),
+      this.playOrderOf(this.currentClimate),
     )
+  }
+
+  private playOrderOf(climate: Climate): TrackPlayOrder {
+    return resolvePlayOrder(climate.playOrder, useAudioStore.getState().isShuffled)
   }
 
   private getTrackSetFingerprint(climate: Climate): string {
@@ -345,6 +348,7 @@ export class AudioEngine {
       trackId: track.id,
       positionSec: channel.player.getCurrentTime(),
       trackFingerprint: this.getTrackSetFingerprint(this.currentClimate),
+      orderedPassDone: this.trackSelector.orderedPassDone,
     })
   }
 
@@ -362,7 +366,11 @@ export class AudioEngine {
       this.climateSnapshots.delete(climate.id)
       return null
     }
-    return { trackIndex, positionSec: snapshot.positionSec }
+    return {
+      trackIndex,
+      positionSec: snapshot.positionSec,
+      orderedPassDone: snapshot.orderedPassDone,
+    }
   }
 
   private async loadAndPlayOnChannel(
@@ -763,7 +771,7 @@ export class AudioEngine {
     this.currentClimate = null
     this.currentTrackIndex = 0
     this.failedTrackIds.clear()
-    this.shuffleBag.reset()
+    this.trackSelector.reset()
     useAudioStore.getState().clearAllFadeAnimations()
     this.updateStore({
       isPlaying: false,
@@ -826,10 +834,8 @@ export class AudioEngine {
 
     this.ensureContext()
 
-    // New activation session for this climate — forget prior per-session failures
-    // and start a fresh shuffle cycle so retries and full coverage both reset.
+    // New activation session for this climate — forget prior per-session failures.
     this.failedTrackIds.clear()
-    this.shuffleBag.reset()
 
     if (this.engineState === 'crossfading') {
       this.completePendingCrossfade()
@@ -848,9 +854,11 @@ export class AudioEngine {
     const sorted = [...climate.tracks].sort((a, b) => a.order - b.order)
 
     // A specific track was requested: start it from the beginning. Otherwise
-    // restore from snapshot if available, else start at track 0 (or a random
-    // track when shuffling).
+    // restore from snapshot if available, else let the play order choose.
     const snapshot = this.getClimateSnapshot(climate)
+    // A fresh shuffle cycle per activation. This comes after the outgoing
+    // climate's snapshot, which records how far its own order had got.
+    this.trackSelector.reset(!startTrackId && snapshot?.orderedPassDone)
     let startTrackIndex: number
     let startPositionSec: number
     if (startTrackId) {
@@ -860,16 +868,11 @@ export class AudioEngine {
     } else if (snapshot) {
       startTrackIndex = snapshot.trackIndex % sorted.length
       startPositionSec = snapshot.positionSec ?? 0
-    } else if (useAudioStore.getState().isShuffled && sorted.length > 1) {
-      startTrackIndex = this.shuffleBag.next(
-        sorted.map((t) => t.id),
-        this.failedTrackIds,
-        -1,
-        trackOrderFingerprint(sorted.map((t) => t.id)),
-      )
-      startPositionSec = 0
     } else {
-      startTrackIndex = 0
+      startTrackIndex = this.trackSelector.first(
+        sorted.map((t) => t.id),
+        this.playOrderOf(climate),
+      )
       startPositionSec = 0
     }
 
@@ -1067,7 +1070,7 @@ export class AudioEngine {
     this.currentClimate = climate
     this.currentTrackIndex = 0
     this.failedTrackIds.clear()
-    this.shuffleBag.reset()
+    this.trackSelector.reset()
     this.autoAdvancing = false
     this.pendingActiveChannelId = null
     this.engineState = 'ambient'
@@ -1154,6 +1157,8 @@ export class AudioEngine {
   syncClimate(climate: Climate): void {
     if (this.currentClimate?.id !== climate.id) return
 
+    // A newly chosen order starts over rather than inheriting the last one's progress.
+    if (this.currentClimate.playOrder !== climate.playOrder) this.trackSelector.reset()
     this.currentClimate = climate
     const activeTrackId = useAudioStore.getState().activeTrackId
     if (!activeTrackId) return
@@ -1482,7 +1487,7 @@ export class AudioEngine {
     this.isActivationLoading = false
 
     this.failedTrackIds.clear()
-    this.shuffleBag.reset()
+    this.trackSelector.reset()
     this.climateSnapshots.clear()
     useAudioStore.getState().setIsTrackLoading(false)
     AudioEngine.instance = null
