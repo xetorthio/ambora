@@ -105,7 +105,7 @@ sounds triggered from the desktop or keyboard.
 
 The phone soundboard can be expanded or collapsed from its header. Its open state
 is remembered, and the expanded pad wraps into rows instead of requiring
-horizontal scrolling.
+horizontal scrolling. On a tablet in landscape it is always open, beside the climates.
 
 Sound files never travel to the phone. The phone sends the command to the
 desktop, and the desktop plays the local file.

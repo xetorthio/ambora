@@ -333,6 +333,8 @@
   var soundboardOpen = false
   var GRID_COLUMNS_KEY = 'ambora.grid-columns'
   var gridColumns = 'auto'
+  var SHOW_NAMES_KEY = 'ambora.show-names'
+  var showNames = false
   // Signature of the rendered layer set. The panel is only rebuilt when this
   // changes, so a state push can't yank a slider out from under a dragging thumb.
   var ambientSignature = null
@@ -364,6 +366,21 @@
     }
     dom.app.classList.toggle('no-climates', !view.climates)
     dom.app.classList.toggle('no-player', !view.player)
+    dom.app.classList.toggle('no-dock', !view.ambient && !view.soundboard && !view.player)
+  }
+
+  // Kept in step with the tall landscape media query in remote.css.
+  var SIDE_PANELS_QUERY = '(orientation: landscape) and (min-width: 640px) and (min-height: 600px)'
+  var sidePanels = window.matchMedia(SIDE_PANELS_QUERY)
+
+  /** Where there is room to spare the panels stay open, whatever was last toggled. */
+  function panelsPinned() {
+    return !view.climates || sidePanels.matches
+  }
+
+  function applyPanels() {
+    dom.ambientPanel.hidden = !ambientOpen && !panelsPinned()
+    dom.soundboardList.hidden = !soundboardOpen && !panelsPinned()
   }
 
   function renderViewEmpty() {
@@ -390,6 +407,7 @@
     dom.connectionDot = document.getElementById('connection-dot')
     dom.gridDensity = document.getElementById('grid-density')
     dom.gridDensityToggle = document.getElementById('grid-density-toggle')
+    dom.showNames = document.getElementById('show-names')
     dom.gridColumnOptions = dom.gridDensity.querySelectorAll('[data-grid-columns]')
     dom.climateGrid = document.getElementById('climate-grid')
     dom.trackTitle = document.getElementById('track-title')
@@ -629,20 +647,25 @@
     return Math.max(2, Math.min(8, Math.floor((contentWidth + 8) / (44 + 8))))
   }
 
+  /** The smallest pad Auto may choose, from remote.css. */
+  function padMinimum(side) {
+    return parseInt(getComputedStyle(dom.climateGrid).getPropertyValue('--pad-min-' + side), 10)
+  }
+
   function autoGridColumnsForViewport() {
     // Auto should favour comfortably readable pads, not merely the absolute
-    // 44px touch minimum. Manual choices may still use every valid 44px slot.
+    // 44px touch minimum, and wider ones on a tablet or when showing names. Manual choices may still use every valid 44px slot.
     var gridWidth = dom.climateGrid.clientWidth || window.innerWidth
     var contentWidth = gridWidth - 24
-    return Math.max(2, Math.min(8, Math.floor((contentWidth + 8) / (64 + 8))))
+    return Math.max(2, Math.min(8, Math.floor((contentWidth + 8) / (padMinimum('width') + 8))))
   }
 
   function visibleClimateRows() {
-    // Cards are at least 76px tall and separated by 8px. This is used only to
+    // Pads have a minimum height and 8px between them. This is used only to
     // favour the arrangement that exposes the most climates before scrolling.
     var gridHeight = dom.climateGrid.clientHeight || window.innerHeight
     var contentHeight = gridHeight - 24
-    return Math.max(1, Math.floor((contentHeight + 8) / (76 + 8)))
+    return Math.max(1, Math.floor((contentHeight + 8) / (padMinimum('height') + 8)))
   }
 
   function autoGridColumns(climateCount) {
@@ -699,6 +722,12 @@
     }
   }
 
+  function setShowNames(show) {
+    showNames = show
+    dom.climateGrid.classList.toggle('show-names', show)
+    dom.showNames.setAttribute('aria-pressed', show ? 'true' : 'false')
+  }
+
   function setGridDensityOpen(isOpen) {
     dom.gridDensity.hidden = !isOpen
     dom.gridDensityToggle.setAttribute('aria-expanded', isOpen ? 'true' : 'false')
@@ -727,7 +756,7 @@
       var color = safeColor(cl.color)
       var bgColor = hexToRgba(color, isActive ? 0.28 : 0.18)
       var borderColor = isActive ? color : 'transparent'
-      var label = remoteClimateLabel(cl)
+      var label = showNames ? cl.name : remoteClimateLabel(cl)
 
       html +=
         '<button class="' +
@@ -832,8 +861,7 @@
 
   function setAmbientOpen(open) {
     ambientOpen = open
-    // Without the climate grid the panels are the page, so they stay open.
-    dom.ambientPanel.hidden = !open && view.climates
+    applyPanels()
     dom.toolAmbient.classList.toggle('active', open)
     dom.toolAmbient.setAttribute('aria-expanded', open ? 'true' : 'false')
     try {
@@ -949,7 +977,7 @@
 
   function setSoundboardOpen(open) {
     soundboardOpen = open
-    dom.soundboardList.hidden = !open && view.climates
+    applyPanels()
     dom.toolSoundboard.classList.toggle('active', open)
     dom.toolSoundboard.setAttribute('aria-expanded', open ? 'true' : 'false')
     try {
@@ -1234,6 +1262,16 @@
       syncGridColumnOptions()
       renderClimateGrid()
     })
+    dom.showNames.addEventListener('click', function () {
+      setShowNames(!showNames)
+      try {
+        localStorage.setItem(SHOW_NAMES_KEY, showNames ? '1' : '0')
+      } catch (e) {
+        // Storage unavailable — the selection remains for this session.
+      }
+      renderClimateGrid()
+    })
+    sidePanels.addEventListener('change', applyPanels)
     window.addEventListener('resize', function () {
       syncGridColumnOptions()
       renderClimateGrid()
@@ -1456,6 +1494,11 @@
       }
     } catch (e) {
       // Storage unavailable — Auto remains the default.
+    }
+    try {
+      setShowNames(localStorage.getItem(SHOW_NAMES_KEY) === '1')
+    } catch (e) {
+      // Storage unavailable — short codes remain the default.
     }
     syncGridColumnOptions()
     setGridDensityOpen(false)

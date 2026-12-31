@@ -10,6 +10,9 @@
   --danger: #f07070;
   --success: #5ec269;
   --radius: 14px;
+  /* Smallest pad Auto will choose; remote.js reads both. */
+  --pad-min-width: 64px;
+  --pad-min-height: 76px;
 }
 
 /* ── Reset ── */
@@ -52,6 +55,13 @@ button {
   flex-direction: column;
   height: 100%;
   height: 100dvh;
+  /* A notch sits at the side in landscape. */
+  padding-left: env(safe-area-inset-left, 0px);
+  padding-right: env(safe-area-inset-right, 0px);
+}
+
+.dock {
+  display: contents;
 }
 
 /* ── Per-device Views (?view=) ── */
@@ -213,6 +223,13 @@ button {
   font-weight: 700;
 }
 
+.grid-density__names {
+  height: 44px;
+  padding: 0 12px;
+  border-radius: 7px;
+}
+
+.grid-density__names[aria-pressed='true'],
 .grid-density__options button[aria-pressed='true'] {
   color: var(--accent);
   background: color-mix(in srgb, var(--accent) 16%, transparent);
@@ -227,6 +244,7 @@ button {
   display: grid;
   grid-template-columns: repeat(var(--climate-columns, 4), minmax(0, 1fr));
   gap: 8px;
+  grid-auto-rows: minmax(var(--pad-min-height), auto);
   align-content: start;
   -webkit-overflow-scrolling: touch;
 }
@@ -250,7 +268,6 @@ button {
   align-items: center;
   justify-content: center;
   gap: 5px;
-  min-height: 76px;
   padding: 10px 4px;
   border-radius: 12px;
   background: var(--surface-2);
@@ -291,6 +308,21 @@ button {
   overflow: hidden;
   text-overflow: ellipsis;
   max-width: 100%;
+}
+
+.climate-grid.show-names {
+  --pad-min-width: 88px;
+}
+
+.show-names .climate-card__label {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  font-weight: 600;
+  letter-spacing: 0;
+  line-height: 1.25;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 @keyframes glow-pulse {
@@ -947,6 +979,111 @@ button {
   text-align: center;
   font-size: 14px;
   color: var(--text-secondary);
+}
+
+/* ── Tablets: larger pads that grow into the space they have ── */
+@media (min-width: 600px) and (min-height: 600px) {
+  .climate-grid,
+  .climate-grid.show-names {
+    --pad-min-width: 96px;
+    --pad-min-height: 96px;
+    grid-auto-rows: minmax(var(--pad-min-height), 144px);
+  }
+
+  .climate-card__icon {
+    width: 32px;
+    height: 32px;
+  }
+
+  .climate-card__label {
+    font-size: 13px;
+  }
+}
+
+/* ── Landscape: controls beside the grid instead of below it ──
+   Kept in step with SIDE_PANELS_QUERY in remote.js. */
+@media (orientation: landscape) and (min-width: 640px) {
+  #app:not(.no-climates, .no-dock) {
+    display: grid;
+    grid-template: auto auto minmax(0, 1fr) / minmax(0, 1fr) clamp(288px, 34vw, 360px);
+  }
+
+  #app:not(.no-climates, .no-dock) > .header,
+  #app:not(.no-climates, .no-dock) > .grid-density {
+    grid-column: 1 / -1;
+  }
+
+  #app:not(.no-climates, .no-dock) > .climate-grid {
+    grid-area: 3 / 1;
+  }
+
+  #app:not(.no-climates) > .dock {
+    grid-area: 3 / 2;
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    background: var(--surface-1);
+    border-left: 1px solid var(--surface-2);
+  }
+
+  #app.no-dock > .dock {
+    display: none;
+  }
+
+  .dock > .ambient,
+  .dock > .soundboard {
+    flex: 0 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    border-top: none;
+  }
+
+  .dock > .soundboard {
+    border-top: 1px solid var(--surface-2);
+  }
+
+  .dock .ambient__panel,
+  .dock .soundboard__list {
+    max-height: none;
+    border: none;
+  }
+
+  /* The column is narrow, so volume gets a row of its own. */
+  #app:not(.no-climates) .controls {
+    flex-wrap: wrap;
+    height: auto;
+    padding: 0 16px calc(16px + env(safe-area-inset-bottom, 0px));
+  }
+
+  #app:not(.no-climates) .controls__volume {
+    flex: 1 0 100%;
+    margin-top: 4px;
+  }
+
+  /* Whichever comes first takes the slack, so playback stays at the bottom. */
+  .dock > .tool-bar:not([hidden]),
+  .dock > .tool-bar[hidden] + .now-playing {
+    margin-top: auto;
+  }
+}
+
+/* Tall enough for both panels: they stay open and need no toolbar. */
+@media (orientation: landscape) and (min-width: 640px) and (min-height: 600px) {
+  #app:not(.no-climates) .tool-bar {
+    display: none;
+  }
+
+  #app:not(.no-climates) .now-playing {
+    margin-top: auto;
+  }
+
+  #app:not(.no-climates) .controls {
+    padding: 12px 16px calc(24px + env(safe-area-inset-bottom, 0px));
+  }
+
+  #app:not(.no-climates) .controls__volume {
+    margin-top: 12px;
+  }
 }
 
 /* ── Reduced Motion ── */

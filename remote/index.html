@@ -106,8 +106,8 @@
         id="grid-density"
         class="grid-density"
         role="group"
-        aria-label="Grid columns"
-        data-i18n-label="grid.columns"
+        aria-label="Grid settings"
+        data-i18n-label="grid.settings"
         hidden
       >
         <span class="grid-density__label" data-i18n="grid.columns">Grid columns</span>
@@ -121,6 +121,15 @@
           <button type="button" data-grid-columns="7" aria-pressed="false">7</button>
           <button type="button" data-grid-columns="8" aria-pressed="false">8</button>
         </div>
+        <button
+          id="show-names"
+          class="grid-density__names"
+          type="button"
+          aria-pressed="false"
+          data-i18n="grid.showNames"
+        >
+          Show names
+        </button>
       </div>
 
       <!-- Climate Grid -->
@@ -131,70 +140,73 @@
       <!-- Shown when a view without climates has nothing to control. -->
       <div id="view-empty" class="view-empty" hidden></div>
 
-      <!-- Tool panels open above their compact toolbar. -->
-      <section id="ambient" class="ambient" hidden>
-        <div id="ambient-panel" class="ambient__panel" hidden>
-          <div id="ambient-layers" class="ambient__layers"></div>
-          <div id="ambient-shots" class="ambient__shots" hidden></div>
+      <!-- A side column on wide screens; elsewhere its children stack below the grid. -->
+      <div class="dock">
+        <!-- Tool panels open above their compact toolbar. -->
+        <section id="ambient" class="ambient" hidden>
+          <div id="ambient-panel" class="ambient__panel" hidden>
+            <div id="ambient-layers" class="ambient__layers"></div>
+            <div id="ambient-shots" class="ambient__shots" hidden></div>
+          </div>
+        </section>
+
+        <!-- Campaign soundboard -->
+        <section id="soundboard" class="soundboard" hidden>
+          <div id="soundboard-list" class="soundboard__list" hidden></div>
+        </section>
+
+        <nav id="tool-bar" class="tool-bar" aria-label="Scene tools" hidden>
+          <button
+            id="tool-ambient"
+            class="tool-bar__button"
+            aria-controls="ambient-panel"
+            aria-expanded="false"
+            aria-label="Open ambient controls"
+            title="Ambient"
+            hidden
+          >
+            <span>AMBIENT <span id="tool-ambient-count"></span></span>
+          </button>
+          <button
+            id="tool-soundboard"
+            class="tool-bar__button"
+            aria-controls="soundboard-list"
+            aria-expanded="false"
+            aria-label="Open soundboard"
+            title="Soundboard"
+            hidden
+          >
+            <span>SOUNDBOARD</span>
+          </button>
+        </nav>
+
+        <!-- Now Playing -->
+        <div class="now-playing">
+          <span id="now-playing-dot" class="now-playing__dot"></span>
+          <span id="track-title" class="now-playing__track">No track playing</span>
+          <button id="btn-skip" class="now-playing__skip" disabled aria-label="Skip track"></button>
         </div>
-      </section>
 
-      <!-- Campaign soundboard -->
-      <section id="soundboard" class="soundboard" hidden>
-        <div id="soundboard-list" class="soundboard__list" hidden></div>
-      </section>
-
-      <nav id="tool-bar" class="tool-bar" aria-label="Scene tools" hidden>
-        <button
-          id="tool-ambient"
-          class="tool-bar__button"
-          aria-controls="ambient-panel"
-          aria-expanded="false"
-          aria-label="Open ambient controls"
-          title="Ambient"
-          hidden
-        >
-          <span>AMBIENT <span id="tool-ambient-count"></span></span>
-        </button>
-        <button
-          id="tool-soundboard"
-          class="tool-bar__button"
-          aria-controls="soundboard-list"
-          aria-expanded="false"
-          aria-label="Open soundboard"
-          title="Soundboard"
-          hidden
-        >
-          <span>SOUNDBOARD</span>
-        </button>
-      </nav>
-
-      <!-- Now Playing -->
-      <div class="now-playing">
-        <span id="now-playing-dot" class="now-playing__dot"></span>
-        <span id="track-title" class="now-playing__track">No track playing</span>
-        <button id="btn-skip" class="now-playing__skip" disabled aria-label="Skip track"></button>
-      </div>
-
-      <!-- Controls -->
-      <div class="controls">
-        <button
-          id="btn-play-pause"
-          class="controls__play-pause"
-          disabled
-          aria-label="Play"
-        ></button>
-        <button id="btn-shuffle" class="controls__shuffle" aria-label="Shuffle"></button>
-        <button id="btn-mute" class="controls__mute" aria-label="Mute"></button>
-        <input
-          id="volume-slider"
-          class="controls__volume"
-          type="range"
-          min="0"
-          max="100"
-          value="80"
-          aria-label="Volume"
-        />
+        <!-- Controls -->
+        <div class="controls">
+          <button
+            id="btn-play-pause"
+            class="controls__play-pause"
+            disabled
+            aria-label="Play"
+          ></button>
+          <button id="btn-shuffle" class="controls__shuffle" aria-label="Shuffle"></button>
+          <button id="btn-mute" class="controls__mute" aria-label="Mute"></button>
+          <input
+            id="volume-slider"
+            class="controls__volume"
+            type="range"
+            min="0"
+            max="100"
+            value="80"
+            aria-label="Volume"
+          />
+        </div>
       </div>
 
       <!-- Disconnected Overlay -->

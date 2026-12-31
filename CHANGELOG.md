@@ -20,6 +20,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `docs/REMOTE-PROTOCOL.md`
 - Phone remote: add `?view=` to the address to show only some sections on a device,
   such as `?view=ambient,soundboard` on a second phone
+- Phone remote: in landscape the controls sit beside the climates, and a tablet
+  gets larger pads and keeps the ambient and soundboard panels open
+- Phone remote: **Show names** in the grid settings, to see full climate names
+  instead of the three-character codes. Each device remembers its own choice
 
 ### Fixed
 

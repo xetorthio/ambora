@@ -15,7 +15,8 @@
   },
   "grid": {
     "settings": "Impostazioni della griglia",
-    "columns": "Colonne della griglia"
+    "columns": "Colonne della griglia",
+    "showNames": "Mostra i nomi"
   },
   "soundboard": {
     "open_one": "Apri effetti sonori, {{count}} suono",
