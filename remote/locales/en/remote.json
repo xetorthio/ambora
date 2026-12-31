@@ -1,0 +1,24 @@
+{
+  "connection": {
+    "disconnected": "Disconnected",
+    "reconnecting": "Trying to reconnect...",
+    "scan": "Scan the QR code",
+    "notPaired": "This phone is not paired. Scan the code in Ambora on the computer."
+  },
+  "campaign": {
+    "none": "No campaign selected",
+    "empty": "No climates yet"
+  },
+  "nowPlaying": {
+    "none": "No track playing",
+    "ambienceOnly": "Ambience only"
+  },
+  "grid": {
+    "settings": "Grid settings",
+    "columns": "Grid columns"
+  },
+  "soundboard": {
+    "open_one": "Open soundboard, {{count}} sound",
+    "open_other": "Open soundboard, {{count}} sounds"
+  }
+}

@@ -82,6 +82,7 @@ docs: update README with new screenshots
 - **PascalCase** for component files (`ClimateGrid.tsx`)
 - **camelCase** for utility files (`campaignStore.ts`)
 - **shadcn/ui components** live in `components/ui/` — do not edit them directly
+- **UI text** goes through `t()`, with a key in every language under `remote/locales/` (see [Languages](docs/ARCHITECTURE.md#languages))
 - Formatting is enforced by Prettier via pre-commit hooks
 
 ## Architecture

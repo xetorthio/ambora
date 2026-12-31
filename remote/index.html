@@ -96,13 +96,21 @@
             aria-controls="grid-density"
             aria-label="Grid settings"
             title="Grid settings"
+            data-i18n-label="grid.settings"
           ></button>
           <span id="connection-dot" class="header__status"></span>
         </div>
       </header>
 
-      <div id="grid-density" class="grid-density" role="group" aria-label="Grid columns" hidden>
-        <span class="grid-density__label">Grid columns</span>
+      <div
+        id="grid-density"
+        class="grid-density"
+        role="group"
+        aria-label="Grid columns"
+        data-i18n-label="grid.columns"
+        hidden
+      >
+        <span class="grid-density__label" data-i18n="grid.columns">Grid columns</span>
         <div class="grid-density__options">
           <button type="button" data-grid-columns="auto" aria-pressed="true">Auto</button>
           <button type="button" data-grid-columns="2" aria-pressed="false">2</button>
@@ -198,6 +206,7 @@
     </div>
 
     <script src="sound-icons.js" defer></script>
+    <script src="i18n.js" defer></script>
     <script src="remote.js" defer></script>
   </body>
 </html>
