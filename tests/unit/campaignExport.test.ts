@@ -98,6 +98,24 @@ describe('serializeCampaignForExport', () => {
     if (!result.success) return
     expect(result.campaign.climates[0].remoteLabel).toBe('BAR')
   })
+
+  it('round-trips a climate play order and drops an unknown one', () => {
+    const withOrder = (playOrder: unknown): string => {
+      const file = JSON.parse(
+        serializeCampaignForExport(sampleCampaign, '0.12.0'),
+      ) as AmboraExportFile
+      Object.assign(file.campaign.climates[0], { playOrder })
+      return JSON.stringify(file)
+    }
+    const climates = [{ ...sampleCampaign.climates[0], playOrder: 'sequential-then-shuffle' }]
+    const exported = serializeCampaignForExport({ ...sampleCampaign, climates } as Campaign, '1')
+
+    const kept = deserializeCampaignFromImport(exported)
+    expect(kept.success && kept.campaign.climates[0].playOrder).toBe('sequential-then-shuffle')
+
+    const dropped = deserializeCampaignFromImport(withOrder('backwards'))
+    expect(dropped.success && 'playOrder' in dropped.campaign.climates[0]).toBe(false)
+  })
 })
 
 describe('soundboard export', () => {

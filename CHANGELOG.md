@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Per-climate play order: shuffle, random, in order, or in order once and then
+  shuffle. A climate without its own order keeps following the global shuffle
+  button. Campaigns exported from this version can't be imported in earlier ones
+
 ### Changed
 
 - Stream ambient clips longer than two minutes from disk instead of loading them
