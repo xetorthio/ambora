@@ -160,12 +160,25 @@ Screen padding:       12px around the climate grid
 Header:               48px
 Climate grid:         2-8 columns, 8px gap; Auto or manual selection
 Climate card height:  76px minimum
-Climate card width:   Manual: 44px minimum; Auto: 64px minimum
+Climate card width:   Manual: 44px minimum; Auto: 64px minimum, 88px with names shown
 Now playing bar:      52px
 Control bar:          72px
 Respect:              env(safe-area-inset-bottom) for notched phones
 Viewport meta:        width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no
 ```
+
+The remote picks its layout from the screen, with no setting to choose one:
+
+| Screen                                   | Layout                                                                                      |
+| ---------------------------------------- | ------------------------------------------------------------------------------------------- |
+| Portrait, or narrower than 640px         | Grid on top; panels, toolbar and playback stacked below                                     |
+| Landscape, 640px or wider                | Playback and panels in a column beside the grid, 288–360px wide. Volume gets its own row    |
+| Same, and 600px or taller                | The ambient and soundboard panels stay open, without the toolbar                            |
+| Tablet: 600px or more in both directions | Climate cards at least 96px wide in Auto and 96–144px tall, with 32px icons and 13px labels |
+
+Cards show a three-character code by default, so two remotes always look alike.
+**Show names** in the grid settings swaps it for the climate's name on that device,
+on up to two lines.
 
 ## Shadows & Elevation
 

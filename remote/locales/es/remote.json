@@ -15,7 +15,8 @@
   },
   "grid": {
     "settings": "Ajustes de la cuadrícula",
-    "columns": "Columnas de la cuadrícula"
+    "columns": "Columnas de la cuadrícula",
+    "showNames": "Mostrar nombres"
   },
   "soundboard": {
     "open_one": "Abrir efectos de sonido, {{count}} sonido",

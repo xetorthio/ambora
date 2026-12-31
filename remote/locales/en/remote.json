@@ -15,7 +15,8 @@
   },
   "grid": {
     "settings": "Grid settings",
-    "columns": "Grid columns"
+    "columns": "Grid columns",
+    "showNames": "Show names"
   },
   "soundboard": {
     "open_one": "Open soundboard, {{count}} sound",
