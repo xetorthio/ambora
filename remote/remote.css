@@ -184,7 +184,8 @@ button {
 
 .grid-density[hidden],
 .soundboard__list[hidden],
-.tool-bar[hidden] {
+.tool-bar[hidden],
+.tool-bar__button[hidden] {
   display: none;
 }
 

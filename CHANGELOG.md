@@ -19,6 +19,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Stopping while the next track is still loading now stops, instead of playing
   once it loads
+- Phone remote: hide the Ambient or Soundboard button when there is nothing in it
 
 ## [0.11.0] - 2026-12-30
 
