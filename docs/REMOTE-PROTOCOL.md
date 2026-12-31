@@ -79,14 +79,16 @@ the desktop. It doesn't alter the campaign.
 
 ## State messages
 
-| Type                  | Sent                                                    | Payload                                                       |
-| --------------------- | ------------------------------------------------------- | ------------------------------------------------------------- |
-| `full-state`          | On connecting, and when the open campaign changes       | `{ campaigns, activeCampaignId, playback }`                   |
-| `playback-update`     | When anything in `playback` changes                     | The whole `playback` object                                   |
-| `campaigns-update`    | When a campaign is edited                               | `{ campaigns }`                                               |
-| `soundboard-activity` | When a sound starts or stops, wherever it was triggered | `{ soundId, playing, voiceCount, startedAtMs?, durationMs? }` |
+| Type                  | Sent                                                              | Payload                                                       |
+| --------------------- | ----------------------------------------------------------------- | ------------------------------------------------------------- |
+| `full-state`          | On connecting, and when the open campaign or the language changes | `{ campaigns, activeCampaignId, playback, language }`         |
+| `playback-update`     | When anything in `playback` changes                               | The whole `playback` object                                   |
+| `campaigns-update`    | When a campaign is edited                                         | `{ campaigns }`                                               |
+| `soundboard-activity` | When a sound starts or stops, wherever it was triggered           | `{ soundId, playing, voiceCount, startedAtMs?, durationMs? }` |
 
 Sounds already playing when you connect are not reported until they change.
+
+`language` is the desktop's language code: `en`, `es` or `it`.
 
 `playback` holds:
 

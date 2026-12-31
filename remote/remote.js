@@ -375,9 +375,9 @@
       dom.soundboard.hidden
     dom.viewEmpty.hidden = !isEmpty
     if (!isEmpty) return
-    if (!view.soundboard) dom.viewEmpty.textContent = 'No ambient layers in this climate'
-    else if (!view.ambient) dom.viewEmpty.textContent = 'No sounds in this campaign'
-    else dom.viewEmpty.textContent = 'No ambient layers or sounds to show'
+    if (!view.soundboard) dom.viewEmpty.textContent = t('view.noAmbient')
+    else if (!view.ambient) dom.viewEmpty.textContent = t('view.noSounds')
+    else dom.viewEmpty.textContent = t('view.nothing')
   }
 
   // ── DOM Cache ──
