@@ -26,6 +26,11 @@ interface AudioStore {
    * tweaks can never quietly rewrite a carefully-built scene.
    */
   ambientRuntime: Record<string, AmbientLayerRuntime>
+  /**
+   * Session volumes set from a remote, keyed by sound id. Ephemeral like
+   * `ambientRuntime`: the campaign keeps the authored volume.
+   */
+  soundVolumes: Record<string, number>
   /** Layer currently being auditioned in the desktop editor, if any. */
   auditioningLayerId: string | null
 
@@ -43,6 +48,8 @@ interface AudioStore {
   setAmbientLayerVolume: (layerId: string, volume: number) => void
   markAmbientLayerTriggered: (layerId: string) => void
   setAmbientLayerSounding: (layerId: string, sounding: boolean) => void
+  setSoundVolume: (soundId: string, volume: number) => void
+  clearSoundVolume: (soundId: string) => void
   setAuditioningLayerId: (layerId: string | null) => void
 }
 
@@ -56,6 +63,7 @@ export const useAudioStore = create<AudioStore>((set) => ({
   isTrackLoading: false,
   fadeAnimations: [],
   ambientRuntime: {},
+  soundVolumes: {},
   auditioningLayerId: null,
 
   setIsPlaying: (isPlaying) => set({ isPlaying }),
@@ -113,6 +121,21 @@ export const useAudioStore = create<AudioStore>((set) => ({
       return {
         ambientRuntime: { ...state.ambientRuntime, [layerId]: { ...current, sounding } },
       }
+    }),
+
+  setSoundVolume: (soundId, volume) =>
+    set((state) =>
+      state.soundVolumes[soundId] === volume
+        ? state
+        : { soundVolumes: { ...state.soundVolumes, [soundId]: volume } },
+    ),
+
+  clearSoundVolume: (soundId) =>
+    set((state) => {
+      if (!(soundId in state.soundVolumes)) return state
+      const soundVolumes = { ...state.soundVolumes }
+      delete soundVolumes[soundId]
+      return { soundVolumes }
     }),
 
   setAuditioningLayerId: (auditioningLayerId) => set({ auditioningLayerId }),

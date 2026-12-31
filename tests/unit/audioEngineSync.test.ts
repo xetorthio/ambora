@@ -18,7 +18,11 @@ interface AudioEngineState {
   ensureContext: () => void
   loadAndPlayOnChannel: (channel: unknown) => Promise<boolean>
   pendingActiveChannelId: 'A' | 'B' | null
-  ambient: { startClimate?: (climate: Climate, fadeSec: number) => void; fadeOut?: () => void }
+  ambient: {
+    startClimate?: (climate: Climate, fadeSec: number) => void
+    fadeOut?: () => void
+    fadeIn?: () => void
+  }
   startYouTubeAGC: (channel: unknown) => void
   crossfadeManager: { cancelAll: () => void }
 }
@@ -206,6 +210,7 @@ describe('AudioEngine climate synchronisation', () => {
       internal.activeChannelId = 'A'
       internal.pendingActiveChannelId = 'B'
       internal.engineState = 'crossfading'
+      internal.isActivationLoading = false
       internal.currentClimate = forest
       internal.currentTrackIndex = 0
       useAudioStore.setState({
@@ -230,6 +235,123 @@ describe('AudioEngine climate synchronisation', () => {
     } finally {
       vi.useRealTimers()
     }
+  })
+
+  describe('pausing at an awkward moment', () => {
+    const tavern: Climate = { ...climate(['track-x'], 'tavern'), crossfadeDuration: 5 }
+    let finishLoad: (loaded: boolean) => void
+
+    // eslint-disable-next-line @typescript-eslint/explicit-function-return-type -- mock shape is inferred
+    function channel(id: 'A' | 'B') {
+      return {
+        id,
+        state: 'active',
+        gainNode: {
+          context: { currentTime: 0 },
+          gain: { cancelScheduledValues: vi.fn(), setValueAtTime: vi.fn() },
+        },
+        player: {
+          getCurrentTime: () => 12,
+          hasEnded: () => false,
+          play: vi.fn(),
+          pause: vi.fn(),
+          stop: vi.fn(),
+          dispose: vi.fn(),
+        },
+        volumeController: { rampTo: vi.fn(), cancelRamp: vi.fn(), setImmediate: vi.fn() },
+      }
+    }
+    let a: ReturnType<typeof channel>
+    let b: ReturnType<typeof channel>
+
+    beforeEach(() => {
+      vi.useFakeTimers()
+      a = channel('A')
+      b = channel('B')
+      internal.ensureContext = (): void => {}
+      internal.ambient = { startClimate: vi.fn(), fadeOut: vi.fn(), fadeIn: vi.fn() }
+      internal.channelA = a
+      internal.channelB = b
+      internal.activeChannelId = 'A'
+      internal.pendingActiveChannelId = null
+      internal.engineState = 'playing'
+      internal.isActivationLoading = false
+      internal.currentClimate = climate(['track-a'], 'forest')
+      internal.currentTrackIndex = 0
+      internal.loadAndPlayOnChannel = (): Promise<boolean> =>
+        new Promise((resolve) => {
+          finishLoad = resolve
+        })
+      useAudioStore.setState({
+        activeClimateId: 'forest',
+        activeTrackId: 'track-a',
+        isPlaying: true,
+        isFadingToSilence: false,
+        volume: 80,
+      })
+    })
+
+    afterEach(() => {
+      internal.crossfadeManager.cancelAll()
+      vi.useRealTimers()
+    })
+
+    it('stays silent when paused while the next climate loads', async () => {
+      const activation = engine.activateClimate(tavern)
+      const outgoing = a.volumeController
+      engine.fadeToSilence()
+      expect(outgoing.rampTo).toHaveBeenLastCalledWith(0, 3)
+
+      finishLoad(true)
+      await activation
+      expect(b.volumeController.rampTo).toHaveBeenLastCalledWith(0, 3)
+
+      vi.advanceTimersByTime(3100)
+      expect(useAudioStore.getState()).toMatchObject({
+        activeClimateId: 'tavern',
+        isPlaying: false,
+        isFadingToSilence: false,
+      })
+      expect(b.player.pause).toHaveBeenCalledOnce()
+    })
+
+    it('plays on when resumed before the paused load finishes', async () => {
+      const activation = engine.activateClimate(tavern)
+      engine.fadeToSilence()
+      engine.resume()
+      finishLoad(true)
+      await activation
+
+      expect(b.volumeController.rampTo).toHaveBeenLastCalledWith(0.8, 5)
+      vi.advanceTimersByTime(5100)
+      expect(useAudioStore.getState()).toMatchObject({ isPlaying: true, isFadingToSilence: false })
+    })
+
+    it('comes back up when resumed during the fade to silence', () => {
+      internal.engineState = 'crossfading'
+      internal.pendingActiveChannelId = 'B'
+      const outgoingPlayer = a.player
+      engine.fadeToSilence()
+      vi.advanceTimersByTime(1000)
+
+      engine.resume()
+
+      expect(outgoingPlayer.dispose).toHaveBeenCalledOnce()
+      expect(b.volumeController.rampTo).toHaveBeenLastCalledWith(0.8, 1)
+      vi.advanceTimersByTime(5000)
+      expect(b.player.pause).not.toHaveBeenCalled()
+      expect(useAudioStore.getState()).toMatchObject({ isPlaying: true, isFadingToSilence: false })
+    })
+
+    it('resumes an ambient-only climate during its fade to silence', () => {
+      internal.engineState = 'ambient'
+      engine.fadeToSilence()
+      vi.advanceTimersByTime(1000)
+      engine.resume()
+      vi.advanceTimersByTime(5000)
+
+      expect(useAudioStore.getState()).toMatchObject({ isPlaying: true, isFadingToSilence: false })
+    })
   })
 
   describe('starting music after an ambient-only climate', () => {
