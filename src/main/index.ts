@@ -23,6 +23,7 @@ import { electronApp, optimizer, is } from '@electron-toolkit/utils'
 import { AMBORA_FILE_FILTER } from '../shared/exportTypes'
 import icon from '../../resources/icon.png?asset'
 import { loadCampaigns, saveCampaigns, flushSave } from './data'
+import { loadPreferences, savePreferences } from './preferences'
 import {
   startServer,
   startDesktopServer,
@@ -144,6 +145,10 @@ function registerIpcHandlers(serverPort: number): void {
   onTrusted('data:save-campaigns', (_event, campaigns: Campaign[]) => {
     saveCampaigns(campaigns)
   })
+
+  handleTrusted('preferences:get', () => loadPreferences())
+
+  handleTrusted('preferences:save', (_event, patch: unknown) => savePreferences(patch))
 
   handleTrusted('server:get-info', () => {
     return {

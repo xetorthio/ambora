@@ -1,0 +1,34 @@
+{
+  "preferences": {
+    "title": "Preferencias",
+    "description": "Se aplican a todas las campañas.",
+    "saveFailed": "No se pudieron guardar las preferencias",
+    "language": {
+      "label": "Idioma",
+      "description": "Se usa aquí y en el control del teléfono."
+    }
+  },
+  "campaigns": {
+    "heading": "Campañas",
+    "new": "Nueva campaña",
+    "import": "Importar campaña",
+    "loading": "Cargando campaña…",
+    "none": {
+      "title": "Ninguna campaña seleccionada",
+      "description": "Selecciona una campaña en la barra lateral o crea una nueva."
+    },
+    "climateCount_one": "{{count}} clima",
+    "climateCount_other": "{{count}} climas",
+    "trackCount_one": "{{count}} pista",
+    "trackCount_other": "{{count}} pistas"
+  },
+  "connection": {
+    "heading": "Conectar teléfono",
+    "loading": "Cargando datos del servidor...",
+    "qrAlt": "Código QR para el control del teléfono",
+    "disconnected": "Desconectado",
+    "renew": "Crear un código nuevo y desconectar todos los teléfonos",
+    "renewed": "Código nuevo listo. Vuelve a escanearlo en cada teléfono.",
+    "renewFailed": "No se pudo crear un código nuevo"
+  }
+}

@@ -1,6 +1,9 @@
 ;(function () {
   'use strict'
 
+  var i18n = window.AmboraI18n
+  var t = i18n.t
+
   // ── SVG Icon Data ──
   // Each entry: [elementType, attributes] tuples from Lucide icons
   var ICONS = {
@@ -464,6 +467,7 @@
           state.playback.fadeAnimations = []
         }
         renderAll()
+        i18n.setLanguage(msg.payload.language)
         break
 
       case 'playback-update':
@@ -524,16 +528,18 @@
     } else {
       dom.connectionDot.classList.remove('connected')
       dom.disconnectedOverlay.classList.add('visible')
-      dom.disconnectedText.textContent = keyRejected ? 'Scan the QR code' : 'Disconnected'
-      dom.disconnectedSub.textContent = keyRejected
-        ? 'This phone is not paired. Scan the code in Ambora on the computer.'
-        : 'Trying to reconnect...'
+      dom.disconnectedText.textContent = t(
+        keyRejected ? 'connection.scan' : 'connection.disconnected',
+      )
+      dom.disconnectedSub.textContent = t(
+        keyRejected ? 'connection.notPaired' : 'connection.reconnecting',
+      )
     }
   }
 
   function renderCampaignName() {
     var campaign = getActiveCampaign()
-    dom.campaignName.textContent = campaign ? campaign.name : 'No campaign selected'
+    dom.campaignName.textContent = campaign ? campaign.name : t('campaign.none')
   }
 
   function getActiveCampaign() {
@@ -662,7 +668,7 @@
     if (!campaign || campaign.climates.length === 0) {
       dom.climateGrid.innerHTML =
         '<div class="climate-grid__empty">' +
-        (campaign ? 'No climates yet' : 'No campaign selected') +
+        escapeHtml(t(campaign ? 'campaign.empty' : 'campaign.none')) +
         '</div>'
       return
     }
@@ -742,9 +748,9 @@
     if (track) {
       dom.trackTitle.textContent = track.title
     } else if (hasClimate && !hasTracks) {
-      dom.trackTitle.textContent = 'Ambience only'
+      dom.trackTitle.textContent = t('nowPlaying.ambienceOnly')
     } else {
-      dom.trackTitle.textContent = 'No track playing'
+      dom.trackTitle.textContent = t('nowPlaying.none')
     }
 
     // Now playing dot color
@@ -860,7 +866,7 @@
     dom.soundboard.hidden = false
     dom.toolSoundboard.hidden = false
     updateToolBarVisibility()
-    dom.toolSoundboard.setAttribute('aria-label', 'Open soundboard, ' + sounds.length + ' sounds')
+    dom.toolSoundboard.setAttribute('aria-label', t('soundboard.open', { count: sounds.length }))
     var html = ''
     for (var i = 0; i < sounds.length; i++) {
       var sound = sounds[i]
@@ -1421,7 +1427,6 @@
     setSoundboardOpen(storedSoundboardOpen === '1')
 
     bindEvents()
-    renderAll()
     loadRemoteKey()
     // Scanning a new code while this page is open only changes the hash.
     window.addEventListener('hashchange', function () {
@@ -1436,6 +1441,15 @@
       state.connected = false
       connect()
     })
-    connect()
+    // Waiting for the language keeps the first screen from changing under the GM.
+    i18n
+      .start(function () {
+        // The ambient panel is only rebuilt when its signature changes.
+        ambientSignature = null
+        renderAll()
+      })
+      .then(function () {
+        if (!ws) connect()
+      })
   })
 })()

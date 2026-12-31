@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Preferences**, opened from the sidebar, with a language setting for the desktop
+  and the phone remote: English, Spanish, or Italian. Only part of the text is
+  translated so far
+
 ## [0.11.0] - 2026-12-30
 
 Scan the QR code again on every phone after updating: links and bookmarks from

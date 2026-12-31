@@ -10,6 +10,7 @@ import type {
   RemoteClientInfo,
 } from '../shared/types'
 import type { AudioProbeResult, LufsAnalyzeResult } from '../shared/audioTools'
+import type { Preferences } from '../shared/preferences'
 
 type DebugLogRecord = {
   timestamp: string
@@ -22,6 +23,8 @@ interface AmboraAPI {
   platform: NodeJS.Platform
   getCampaigns(): Promise<LoadCampaignsResult>
   saveCampaigns(campaigns: Campaign[]): void
+  getPreferences(): Promise<Preferences>
+  savePreferences(patch: Partial<Preferences>): Promise<Preferences>
   getPathForFile(file: File): string
   registerAudioPath(filePath: string): Promise<string>
   getYouTubeTitle(videoUrl: string): Promise<string | null>

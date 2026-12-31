@@ -137,6 +137,7 @@ describe('toRemoteCampaigns', () => {
 
   it('serialized full-state contains no absolute paths or localFilePath keys', () => {
     const state = toRemoteFullState({
+      language: 'es',
       campaigns: [campaignWithPaths],
       activeCampaignId: 'camp-1',
       playback,

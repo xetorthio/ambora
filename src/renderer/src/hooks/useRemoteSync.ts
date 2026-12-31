@@ -3,6 +3,7 @@ import { useAudioStore } from '@/store/audioStore'
 import { useCampaignStore } from '@/store/campaignStore'
 import { useConnectionStore } from '@/store/connectionStore'
 import { useDiagnosticsStore } from '@/store/diagnosticsStore'
+import { usePreferencesStore } from '@/store/preferencesStore'
 import { AudioEngine } from '@/audio/AudioEngine'
 import { AmbientEngine } from '@/audio/AmbientEngine'
 import { SoundboardEngine } from '@/audio/SoundboardEngine'
@@ -32,6 +33,7 @@ function getFullState(): RemoteFullState {
   const { campaigns, activeCampaignId } = useCampaignStore.getState()
   const unavailableIds = new Set(Object.keys(useDiagnosticsStore.getState().unplayable))
   return toRemoteFullState({
+    language: usePreferencesStore.getState().language,
     campaigns,
     activeCampaignId,
     playback: getPlaybackState(),
@@ -159,6 +161,10 @@ export function useRemoteSync(): void {
       window.api.sendFullState(getFullState())
     })
 
+    const unsubPreferences = usePreferencesStore.subscribe((state, prev) => {
+      if (state.language !== prev.language) window.api.sendFullState(getFullState(), true)
+    })
+
     // Soundboard playback lives outside Zustand because it is short-lived audio
     // runtime. Forward its authoritative start/end events to every phone so the
     // pad remains lit for the real duration (including desktop/keyboard plays).
@@ -264,6 +270,7 @@ export function useRemoteSync(): void {
       unsubCampaigns()
       unsubSoundboard()
       unsubDiagnostics()
+      unsubPreferences()
       unsubCommands()
       unsubConnection()
       if (campaignSyncTimer) clearTimeout(campaignSyncTimer)
