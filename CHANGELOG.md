@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- Stream ambient clips longer than two minutes from disk instead of loading them
+  whole into memory. An hour of audio used to take about 1.3 GB. A looping one
+  blends its last two seconds into the next pass
+
 ## [0.11.0] - 2026-12-30
 
 Scan the QR code again on every phone after updating: links and bookmarks from

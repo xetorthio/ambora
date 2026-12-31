@@ -82,10 +82,10 @@ climate's **ambient layers**: wind looping under everything, birds every 8–20
 seconds, a raven when the GM taps it.
 
 ```
-clip file ──decoded once──▶ AudioBuffer cache
-                                 │
-              AudioBufferSourceNode (one per trigger)
-                                 │
+short clip ──decoded once──▶ AudioBuffer cache     long clip ──▶ disk
+                                 │                          │
+              AudioBufferSourceNode              StreamedClipSource
+                                 ├──────────────────────────┘ (one per trigger)
                             layer gain ── layer volume × enabled
                                  │
                             stack gain ── scene fade (one per activation)
@@ -95,7 +95,12 @@ clip file ──decoded once──▶ AudioBuffer cache
                              destination
 ```
 
-- Clips are decoded once and cached, so a one-shot fires with no latency.
+- Clips of up to two minutes (`AMBIENT_DEFAULTS.streamAboveSec`) are decoded once
+  and cached, so a one-shot fires with no latency.
+- Longer clips stream from disk through `StreamedClipSource`, because decoded audio
+  takes about 23 MB a minute. A media element cannot loop without a gap, so a
+  streamed loop crossfades its last two seconds into the next pass, played by a
+  second element on the same file.
 - A "stack" is one climate's live layers. Switching climates fades a new stack in
   while the old one fades out, over the same `crossfadeDuration` as the music.
 - Ambient layers are **local files only** — YouTube can't deliver short
