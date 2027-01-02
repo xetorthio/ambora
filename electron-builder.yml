@@ -2,6 +2,8 @@ appId: com.ambora.app
 productName: Ambora
 directories:
   buildResources: build
+# Refuses to package an ffmpeg that isn't the one we expect.
+afterPack: build/verifyFfmpeg.cjs
 # Ensures a valid ad-hoc signature on unsigned macOS builds so Gatekeeper does
 # not report the downloaded app as "damaged". No-op once Developer ID signing
 # (CSC_LINK) is configured. See build/afterSign.cjs.

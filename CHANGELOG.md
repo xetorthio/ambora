@@ -12,6 +12,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Harden the packaged app: turn off Electron's debugging switches, run the window in
   a sandbox, and refuse browser permissions Ambora doesn't use
 - Stop ffmpeg when a file takes too long to read
+- Check the bundled ffmpeg against a known hash, and build releases without write
+  access to the repository
 
 ### Added
 
