@@ -8,6 +8,8 @@ on:
     paths:
       - .github/windows-check/**
       - .github/workflows/windows-check.yml
+      - build/**
+      - electron-builder.yml
 
 permissions:
   contents: read

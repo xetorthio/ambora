@@ -1,9 +1,14 @@
 # Releasing
 
 Releases are cut by pushing a `v*` tag. `.github/workflows/release.yml` then
-creates a draft release, builds macOS / Windows / Linux artifacts, uploads them,
-merges the macOS update manifests, publishes the release, and deletes releases
-older than the previous one.
+creates a draft release, builds macOS / Windows / Linux artifacts, merges the
+macOS update manifests, uploads everything, publishes the release, and deletes
+releases older than the previous one.
+
+Only the first and last jobs can write to the repository. The build jobs run npm
+packages, so they get a read-only token and hand their installers over as workflow
+artifacts. The workflow's actions are pinned to commits; update the commit and the
+version comment next to it together.
 
 ```bash
 # on main, with package.json already bumped and merged
@@ -126,9 +131,13 @@ a macOS `node_modules` tree when packaging Windows or Linux.
 macOS is special: both arm64 and x64 jobs run on Apple Silicon (`macos-latest`).
 After `npm ci`, the release workflow deletes the host binary and reinstalls
 `ffmpeg-static` with `npm_config_arch` set to the matrix target (`arm64` or
-`x64`), then asserts `file` on both the `node_modules` binary and the packaged
-`.app`. Without that step, the Intel build ships an arm64 helper (broken in
+`x64`). Without that step, the Intel build ships an arm64 helper (broken in
 v0.7.2).
+
+`ffmpeg-static` checks nothing about what it downloads, so `build/verifyFfmpeg.cjs`
+compares the packaged binary with a known SHA-256 for its platform and
+architecture, and fails the build on a mismatch. Upgrading `ffmpeg-static` means
+updating those hashes.
 
 Installer size grows by tens of MB per platform because of this helper.
 
@@ -160,10 +169,10 @@ The app updates itself from GitHub Releases (`src/main/autoUpdate.ts`), reading
 `latest.yml` (Windows), `latest-linux.yml` (AppImage) and `latest-mac.yml`.
 
 Both macOS jobs write a `latest-mac.yml` that lists only their own arch, so each
-uploads it as `latest-mac-macos-{arm64,x64}.yml`. The publish job merges the two
-with `yq` into `latest-mac.yml`, fails if either arch's zip is missing, and
-deletes the per-arch files. The x64 entry supplies the top-level `path`, so an
-updater that ignores `files` gets the build that runs on both architectures.
+hands it over as `latest-mac-macos-{arm64,x64}.yml`. The publish job merges the two
+with `yq` into `latest-mac.yml` and fails if either arch's zip is missing. The x64
+entry supplies the top-level `path`, so an updater that ignores `files` gets the
+build that runs on both architectures.
 
 ## Old releases
 

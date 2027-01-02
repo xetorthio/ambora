@@ -11,7 +11,7 @@
 If you discover a security vulnerability in Ambora, please report it responsibly:
 
 1. **Do not** open a public GitHub issue
-2. Email the maintainers with a description of the vulnerability
+2. [Report it privately on GitHub](https://github.com/xetorthio/ambora/security/advisories/new) with a description of the vulnerability
 3. Include steps to reproduce if possible
 4. Allow reasonable time for a fix before public disclosure
 

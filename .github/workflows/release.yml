@@ -6,14 +6,19 @@ on:
       - 'v*'
   workflow_dispatch:
 
+# Only the jobs that touch the release may write, and neither runs npm: an
+# installed dependency never sees a token that can publish. Actions are pinned to
+# a commit because a tag can be moved.
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   create-release:
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Create draft release
         run: gh release create "${{ github.ref_name }}" --draft --generate-notes
@@ -67,9 +72,11 @@ jobs:
     timeout-minutes: ${{ matrix.timeout }}
 
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
           cache: npm
@@ -79,7 +86,8 @@ jobs:
       # ffmpeg-static's postinstall downloads a binary for the runner's host
       # architecture. When we cross-build macOS x64 on Apple Silicon, that leaves
       # an arm64 helper in node_modules — which electron-builder then packs into
-      # the Intel app (verified broken in v0.7.2). Force the target binary here.
+      # the Intel app (verified broken in v0.7.2). Force the target binary here;
+      # build/verifyFfmpeg.cjs then refuses to package any other.
       - name: Install target-architecture FFmpeg
         if: matrix.ffmpeg_arch != ''
         shell: bash
@@ -88,22 +96,6 @@ jobs:
           rm -f node_modules/ffmpeg-static/ffmpeg
           npm_config_platform=darwin npm_config_arch="${{ matrix.ffmpeg_arch }}" \
             node node_modules/ffmpeg-static/install.js
-          info="$(file -b node_modules/ffmpeg-static/ffmpeg)"
-          echo "Bundled ffmpeg: $info"
-          case "${{ matrix.ffmpeg_arch }}" in
-            arm64)
-              echo "$info" | grep -q 'arm64' || {
-                echo "::error::Expected arm64 ffmpeg, got: $info"
-                exit 1
-              }
-              ;;
-            x64)
-              echo "$info" | grep -Eq 'x86_64|i386' || {
-                echo "::error::Expected x86_64 ffmpeg for macOS x64, got: $info"
-                exit 1
-              }
-              ;;
-          esac
 
       - name: Set version from tag
         shell: bash
@@ -229,40 +221,6 @@ jobs:
           APPLE_API_KEY_ID: ${{ matrix.os == 'macos-latest' && secrets.APPLE_API_KEY_ID || '' }}
           APPLE_API_ISSUER: ${{ matrix.os == 'macos-latest' && secrets.APPLE_API_ISSUER || '' }}
 
-      # Defense in depth: assert the packaged app contains the target-arch
-      # ffmpeg, not whatever the host runner happened to install at npm ci.
-      - name: Verify packaged FFmpeg architecture
-        if: matrix.ffmpeg_arch != ''
-        shell: bash
-        run: |
-          set -euo pipefail
-          app="$(find dist -maxdepth 2 -name 'Ambora.app' -print -quit)"
-          if [ -z "$app" ]; then
-            echo "::error::Ambora.app not found; cannot verify ffmpeg architecture"
-            exit 1
-          fi
-          ffmpeg="$app/Contents/Resources/app.asar.unpacked/node_modules/ffmpeg-static/ffmpeg"
-          if [ ! -f "$ffmpeg" ]; then
-            echo "::error::Packaged ffmpeg not found at $ffmpeg"
-            exit 1
-          fi
-          info="$(file -b "$ffmpeg")"
-          echo "Packaged ffmpeg: $info"
-          case "${{ matrix.ffmpeg_arch }}" in
-            arm64)
-              echo "$info" | grep -q 'arm64' || {
-                echo "::error::Packaged ffmpeg is not arm64: $info"
-                exit 1
-              }
-              ;;
-            x64)
-              echo "$info" | grep -Eq 'x86_64|i386' || {
-                echo "::error::Packaged ffmpeg is not x86_64: $info"
-                exit 1
-              }
-              ;;
-          esac
-
       # Gates the release. When the signing secrets are configured, a build that
       # failed to sign or notarize must fail here — otherwise the publish job
       # would flip the draft to public and ship an app Gatekeeper blocks. With no
@@ -317,40 +275,45 @@ jobs:
             echo "::warning::Unsigned or unnotarized build (no Apple secrets configured)"
           fi
 
-      - name: Upload artifacts to release
-        shell: bash
-        run: |
-          shopt -s nullglob
-          # Both macOS jobs write dist/latest-mac.yml, each listing only its own
-          # arch. Uploaded under one name, the second clobbers the first and the
-          # auto-updater sends one arch the other's zip. Upload them per arch;
-          # the publish job merges them into the latest-mac.yml clients read.
-          if [ -f dist/latest-mac.yml ]; then
-            mv dist/latest-mac.yml "dist/latest-mac-${{ matrix.name }}.yml"
-          fi
-          # Exclude names every matrix cell emits identically — concurrent
-          # uploads of the same ReleaseAsset name race even with --clobber and
-          # fail the job after the real installers may already have been built
-          # (see v0.7.2 macos-arm64: builder-debug.yml → HTTP 422).
-          candidates=(dist/*.{dmg,zip,exe,blockmap,AppImage,deb,rpm,yml,yaml})
-          files=()
-          for f in "${candidates[@]}"; do
-            case "$(basename "$f")" in
-              builder-debug.yml|builder-effective-config.yaml) continue ;;
-            esac
-            files+=("$f")
-          done
-          if [ ${#files[@]} -gt 0 ]; then
-            gh release upload "${{ github.ref_name }}" "${files[@]}" \
-              --repo ${{ github.repository }} --clobber
-          fi
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      # Both macOS jobs write dist/latest-mac.yml, each listing only its own
+      # arch. Keep them apart; the publish job merges them into the
+      # latest-mac.yml clients read.
+      - name: Name the macOS manifest after its architecture
+        if: matrix.os == 'macos-latest'
+        run: mv dist/latest-mac.yml "dist/latest-mac-${{ matrix.name }}.yml"
+
+      # Handed to the publish job rather than uploaded to the release from here,
+      # so this job needs no write access.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-${{ matrix.name }}
+          path: |
+            dist/*.dmg
+            dist/*.zip
+            dist/*.exe
+            dist/*.blockmap
+            dist/*.AppImage
+            dist/*.deb
+            dist/latest*.yml
+          if-no-files-found: error
+          # Already compressed.
+          compression-level: 0
+          # Lets a failed job be re-run.
+          overwrite: true
+          retention-days: 7
 
   publish:
     needs: build
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: release-*
+          path: dist
+          merge-multiple: true
+
       # The x64 entry goes first and supplies the top-level path/sha512: an
       # updater that ignores `files` then gets the build that runs on both
       # architectures (via Rosetta) rather than one that runs only on Apple
@@ -365,9 +328,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          cd "$RUNNER_TEMP"
-          gh release download "${{ github.ref_name }}" --repo ${{ github.repository }} \
-            -p 'latest-mac-macos-arm64.yml' -p 'latest-mac-macos-x64.yml'
+          cd dist
           yq eval-all '
             select(fileIndex == 0) as $arm |
             select(fileIndex == 1) as $x64 |
@@ -381,11 +342,12 @@ jobs:
               exit 1
             fi
           done
-          gh release upload "${{ github.ref_name }}" latest-mac.yml --repo ${{ github.repository }} --clobber
-          for f in latest-mac-macos-arm64.yml latest-mac-macos-x64.yml; do
-            gh release delete-asset "${{ github.ref_name }}" "$f" --repo ${{ github.repository }} --yes
-          done
+          rm latest-mac-macos-arm64.yml latest-mac-macos-x64.yml
+
+      - name: Upload to the draft release
+        run: gh release upload "$TAG" dist/* --repo ${{ github.repository }} --clobber
         env:
+          TAG: ${{ github.ref_name }}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
       # GitHub marks a newly published release "Latest" by default, and
@@ -410,7 +372,7 @@ jobs:
 
       # Only after the new release is live: keep it and the one before it, for
       # anyone who needs to reinstall the previous version by hand. Tags stay.
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           sparse-checkout: scripts
       - name: Prune old releases
