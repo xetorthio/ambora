@@ -43,7 +43,14 @@ import { probeAudioFile } from './audioProbe'
 import { tokenFromLocalAudioUrl } from '../shared/localAudioUrl'
 import { collectCampaignMedia } from './collectCampaignMedia'
 import { initAutoUpdate } from './autoUpdate'
-import { handleTrusted, onTrusted, restrictNavigation, setAppUrl } from './windowSecurity'
+import {
+  handleTrusted,
+  isAppFrame,
+  onTrusted,
+  restrictNavigation,
+  restrictPermissions,
+  setAppUrl,
+} from './windowSecurity'
 import type {
   Campaign,
   CollectMediaProgress,
@@ -113,7 +120,7 @@ function createWindow(appUrl: string): BrowserWindow {
     ...(process.platform === 'linux' ? { icon } : {}),
     webPreferences: {
       preload: join(__dirname, '../preload/index.js'),
-      sandbox: false,
+      sandbox: true,
       backgroundThrottling: false,
     },
   })
@@ -408,8 +415,14 @@ async function startup(): Promise<void> {
   // that can never return an audio track — a scary permission dialog in exchange
   // for nothing. With no handler registered, Electron denies getDisplayMedia
   // outright, so the prompt cannot appear at all.
-  if (process.platform === 'win32') {
-    session.defaultSession.setDisplayMediaRequestHandler(async (_request, callback) => {
+  const canCaptureAudio = process.platform === 'win32'
+  restrictPermissions(session.defaultSession, canCaptureAudio)
+  if (canCaptureAudio) {
+    session.defaultSession.setDisplayMediaRequestHandler(async (request, callback) => {
+      if (!isAppFrame(request.frame)) {
+        callback({})
+        return
+      }
       try {
         const sources = await desktopCapturer.getSources({ types: ['screen'] })
         if (sources.length === 0) {

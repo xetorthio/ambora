@@ -13,8 +13,8 @@ permissions:
   contents: read
 
 env:
-  # Newer than any 0.10 release, so the updater offers it, and never a real one.
-  CHECK_VERSION: 0.10.99
+  # Newer than any 0.11 release, so the updater offers it, and never a real one.
+  CHECK_VERSION: 0.11.99
 
 jobs:
   build:

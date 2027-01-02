@@ -67,6 +67,19 @@ linux:
 appImage:
   artifactName: ${name}-${version}.${ext}
 npmRebuild: false
+# Switches compiled into Electron that let another program run code as Ambora.
+# Off in every packaged build; `npm run dev` is unaffected.
+electronFuses:
+  runAsNode: false
+  enableNodeOptionsEnvironmentVariable: false
+  enableNodeCliInspectArguments: false
+  # Checked on macOS and Windows; Linux has no support for it yet.
+  enableEmbeddedAsarIntegrityValidation: true
+  onlyLoadAppFromAsar: true
+  grantFileProtocolExtraPrivileges: false
+  # Flipping a fuse invalidates the ad-hoc signature Apple Silicon needs to
+  # launch an unsigned local build.
+  resetAdHocDarwinSignature: true
 publish:
   provider: github
   owner: xetorthio

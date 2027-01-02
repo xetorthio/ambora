@@ -18,10 +18,12 @@ vi.mock('electron', () => ({
 
 import {
   handleTrusted,
+  isAppFrame,
   isAppUrl,
   onTrusted,
   openExternalSafely,
   restrictNavigation,
+  restrictPermissions,
   setAppUrl,
 } from '../../src/main/windowSecurity'
 
@@ -43,6 +45,38 @@ describe('window security', () => {
     expect(isAppUrl('http://127.0.0.1:3001/desktop/')).toBe(false)
     expect(isAppUrl('https://example.com/desktop/')).toBe(false)
     expect(isAppUrl('not a url')).toBe(false)
+  })
+
+  it('tells its own page from a frame inside it', () => {
+    const frame = (url: string, parent: unknown = null): Parameters<typeof isAppFrame>[0] =>
+      ({ url, parent }) as unknown as Parameters<typeof isAppFrame>[0]
+    expect(isAppFrame(frame(APP))).toBe(true)
+    expect(isAppFrame(frame(APP, {}))).toBe(false)
+    expect(isAppFrame(frame('https://www.youtube.com/embed/x'))).toBe(false)
+    expect(isAppFrame(null)).toBe(false)
+  })
+
+  it('grants only the capture that levels YouTube, and only to its own page', () => {
+    let request: Handler = () => undefined
+    let check: Handler = () => undefined
+    const session = {
+      setPermissionRequestHandler: (handler: Handler) => (request = handler),
+      setPermissionCheckHandler: (handler: Handler) => (check = handler),
+    } as unknown as Parameters<typeof restrictPermissions>[0]
+    const ask = (permission: string, requestingUrl = APP, isMainFrame = true): unknown => {
+      const callback = vi.fn()
+      request(null, permission, callback, { requestingUrl, isMainFrame })
+      return callback.mock.calls[0][0]
+    }
+
+    restrictPermissions(session, true)
+    expect(ask('display-capture')).toBe(true)
+    expect(ask('media')).toBe(false)
+    expect(ask('display-capture', 'https://www.youtube.com/embed/x', false)).toBe(false)
+    expect(check()).toBe(false)
+
+    restrictPermissions(session, false)
+    expect(ask('display-capture')).toBe(false)
   })
 
   it('opens https links only', () => {
